@@ -311,7 +311,7 @@ describe("metrics: client detail", () => {
     expect(t.monthly.find((m) => m.month === 3)!.amount).toBe(40000);
     expect(t.monthly.find((m) => m.month === 1)!.amount).toBe(0);
     expect(d!.monthly).toHaveLength(12);
-    expect(d!.monthly[2]).toEqual({ month: 3, performance: 40000, billing: 30000, deposit: 20000, expense: 0 });
+    expect(d!.monthly[2]).toEqual({ month: 3, performance: 40000, billing: 30000, deposit: 20000, expense: 0, unpaid: 10000 });
   });
 
   it("client detail: baseline은 전년도 같은 기간 고객사 실적 합(전년 대비 분모)", async () => {
