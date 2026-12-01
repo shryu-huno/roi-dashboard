@@ -1,26 +1,49 @@
 import { requireUser } from "@/lib/auth/session";
 import { getRlsContext } from "@/lib/context";
-import { isAllAccess, isTeamScoped } from "@/lib/auth/rbac";
-import { listClients } from "@/lib/data/clients";
+import { isAllAccess, isTeamAdmin, isTeamScoped } from "@/lib/auth/rbac";
+import { pmCandidateScope } from "@/lib/auth/pm-scope";
+import { listClients, listArchivedClients } from "@/lib/data/clients";
 import { getClientMemoSummaries } from "@/lib/data/clientMemos";
 import { effectiveClientStatus } from "@/lib/clients/status";
 import { latestProjectSpan, latestProjectStart } from "@/lib/clients/project-span";
 import { getClientLatestProjectProgress } from "@/lib/data/metrics";
 import { attainment } from "@/lib/metrics/formulas";
+import { getIncludeVat } from "@/lib/vat";
 import { prisma } from "@/lib/db";
 import { ClientsList } from "@/components/clients/ClientsList";
 
 export default async function ClientsPage() {
   const user = await requireUser();
   const ctx = getRlsContext(user);
-  // 달성률·실적계약 표시는 고객사의 가장 최근 프로젝트 1건 기준. 두 조회는 독립 트랜잭션이라 병렬 실행.
-  const [clients, latest, memoSummaries] = await Promise.all([
+  const showPm = isAllAccess(user.role) || isTeamScoped(user.role);
+  const isAdmin = isAllAccess(user.role); // 현대이지웰만 필터.
+  // 이지웰 토글·숨김(아카이브)·숨김표는 관리자(최고관리자·팀 관리자). 팀 관리자 조작은 RLS가 자기 팀으로 제한.
+  const canManage = user.role === "SUPER_ADMIN" || isTeamAdmin(user.role);
+  // 고객사 생성은 전체 접근(최고관리자·정산담당자)과 팀/파트 단위 관리자(팀 관리자·파트장)만.
+  const canCreate = isAllAccess(user.role) || isTeamScoped(user.role);
+  // 달성률·실적계약 표시는 고객사의 가장 최근 프로젝트 1건 기준. 독립 트랜잭션이라 병렬 실행.
+  const [clients, latest, memoSummaries, archived, includeVat, pms] = await Promise.all([
     listClients(ctx),
     getClientLatestProjectProgress(ctx, new Date().getFullYear()),
     getClientMemoSummaries(ctx),
+    canManage ? listArchivedClients(ctx) : Promise.resolve([]),
+    getIncludeVat(),
+    // 담당 PM 후보(생성 폼용): 전체 접근은 전원, 팀 관리자는 자기 팀, 파트장은 자기 소속 PM만.
+    // 팀에 소속된 최고관리자도 후보에 포함한다(특정 팀의 PM 역할을 겸하는 예외 계정). PM은 생성하지 않는다.
+    canCreate
+      ? prisma.user.findMany({
+          where: {
+            status: "ACTIVE",
+            OR: [
+              { role: { in: ["PM", "ADMIN", "PART_LEADER"] } },
+              { role: "SUPER_ADMIN", teamId: { not: null } },
+            ],
+            ...pmCandidateScope(user),
+          },
+          orderBy: { name: "asc" },
+        })
+      : Promise.resolve([]),
   ]);
-  const showPm = isAllAccess(user.role) || isTeamScoped(user.role);
-  const isAdmin = isAllAccess(user.role);
 
   const pmIds = [...new Set(clients.flatMap((c) => c.managers.map((m) => m.userId)))];
   const users = pmIds.length
@@ -62,5 +85,21 @@ export default async function ClientsPage() {
     };
   });
 
-  return <ClientsList clients={rows} showPm={showPm} isAdmin={isAdmin} />;
+  const pmOptions = pms
+    .map((p) => ({ id: p.id, label: p.name ?? p.email }))
+    .sort((a, b) => a.label.localeCompare(b.label, "ko"));
+  const archivedRows = archived.map((c) => ({ id: c.id, name: c.name, status: c.status }));
+
+  return (
+    <ClientsList
+      clients={rows}
+      showPm={showPm}
+      isAdmin={isAdmin}
+      canManage={canManage}
+      canCreate={canCreate}
+      pmOptions={pmOptions}
+      archived={archivedRows}
+      includeVat={includeVat}
+    />
+  );
 }

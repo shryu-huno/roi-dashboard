@@ -4,6 +4,8 @@ import { requireUser } from "@/lib/auth/session";
 import { getRlsContext } from "@/lib/context";
 import { parsePeriodParams, PERIOD_OPTIONS_WITH_QUARTERS } from "@/lib/period";
 import { getClientDetail, getClientProjectBreakdown, getClientTaskMatrix } from "@/lib/data/metrics";
+import { loadClientHistoryShares } from "@/lib/data/weekly-share";
+import { buildHistoryRows } from "@/lib/weekly-history";
 import { yearSpan } from "@/lib/clients/project-span";
 import { PeriodSpanBadge } from "@/components/clients/PeriodSpanBadge";
 import { listClientMemos } from "@/lib/data/clientMemos";
@@ -11,40 +13,144 @@ import { attainment, billingRate, collectionRate } from "@/lib/metrics/formulas"
 import { getIncludeVat } from "@/lib/vat";
 import { getFiscalBasis } from "@/lib/basis";
 import { formatWon, formatPercent, formatDateTime } from "@/lib/format";
-import { expenseCategoryLabel } from "@/lib/labels";
 import { KpiCard } from "@/components/charts/KpiCard";
 import { FunnelChart } from "@/components/charts/FunnelChart";
-import { DonutChart } from "@/components/charts/DonutChart";
 import { PeriodFilter } from "@/components/dashboard/PeriodFilter";
 import { TaskPerfTable } from "@/components/dashboard/TaskPerfTable";
+import { HistoryTable } from "../../weekly-share/HistoryTable";
+import { DetailTabs } from "./DetailTabs";
+
+const num = (n: number) => n.toLocaleString("ko-KR");
 
 export default async function ClientDetailPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ year?: string; period?: string }>;
+  searchParams: Promise<{ year?: string; period?: string; tab?: string; hp?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
   const user = await requireUser();
   const ctx = getRlsContext(user);
   const { year, period } = parsePeriodParams(sp, new Date().getFullYear());
+  const tab = sp.tab === "contract" || sp.tab === "history" ? sp.tab : "perf";
   const includeVat = await getIncludeVat();
   const fiscalBasis = await getFiscalBasis();
 
   // 전사 대시보드처럼 프로젝트 선택 없이 연도+기간으로 고객사 전체를 집계한다.
-  // (프로젝트별 상세는 아래 "프로젝트별 요약" 표가 각 프로젝트를 나눠 보여준다.)
   const projectRows = await getClientProjectBreakdown(ctx, id, year, includeVat, fiscalBasis);
   const detail = await getClientDetail(ctx, id, year, period, includeVat, fiscalBasis);
   if (!detail) notFound();
+
+  // 가장 최근 프로젝트(= 계약시작 최신순 정렬의 첫 행)의 계약기간 연도 스팬 배지(m/s).
+  const latestSpan = yearSpan(projectRows[0]?.contractStart ?? null, projectRows[0]?.contractEnd ?? null);
+
+  const header = (
+    <>
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="flex items-center gap-1.5 text-xl font-semibold">
+          {detail.client.name}
+          <PeriodSpanBadge span={latestSpan} />
+        </h1>
+        <div className="flex items-center gap-2">
+          <a
+            href={`/settings/clients/${id}`}
+            className="rounded border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-primary)]"
+          >
+            프로젝트 상세 설정
+          </a>
+          <a
+            href={`/clients/${id}/export?year=${year}&period=${period}`}
+            className="rounded border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-primary)]"
+          >
+            CSV 내보내기
+          </a>
+        </div>
+      </div>
+      <DetailTabs id={id} current={tab} year={year} period={period} />
+    </>
+  );
+
+  const backLink = (
+    <p className="mt-4">
+      <Link href="/clients" className="text-sm text-[var(--color-primary)]">← 고객사 관리</Link>
+    </p>
+  );
+
+  if (tab === "contract") {
+    return (
+      <div>
+        {header}
+        <p className="rounded-[14px] border border-dashed border-[var(--color-border)] p-8 text-center text-[var(--color-muted)]">
+          준비 중입니다.
+        </p>
+        {backLink}
+      </div>
+    );
+  }
+
+  if (tab === "history") {
+    const shares = await loadClientHistoryShares(ctx, id);
+    const weeks = [...new Set(shares.map((s) => s.weekStart))];
+    const rows = buildHistoryRows({
+      pms: [],
+      clientsByPm: { c: [{ id, name: detail.client.name }] },
+      shares,
+      others: [],
+      weeks,
+      clientFilter: id,
+      showMissing: false,
+      query: "",
+    });
+    const PAGE = 10;
+    const totalPages = Math.max(1, Math.ceil(rows.length / PAGE));
+    const page = Math.min(Math.max(1, Number(sp.hp) || 1), totalPages);
+    const pageRows = rows.slice((page - 1) * PAGE, page * PAGE);
+    return (
+      <div>
+        {header}
+        <p className="mb-4 text-xs text-[var(--color-muted)]">읽기 전용 · 작성·수정은 운영 관리 &gt; 주간 공유에서 할 수 있어요.</p>
+        <HistoryTable
+          rows={pageRows}
+          editableKeys={[]}
+          writableClientIds={[]}
+          grouped={false}
+          single={true}
+          section={null}
+          scope={detail.client.name}
+          rangeLabel="전체 기간"
+          counts={{ shares: rows.length, others: 0, missing: 0 }}
+        />
+        {totalPages > 1 && (
+          <div className="mt-4 flex items-center justify-center gap-3 text-sm">
+            <Link
+              href={`/clients/${id}?tab=history&hp=${page - 1}`}
+              aria-disabled={page <= 1}
+              className={`rounded border border-[var(--color-border)] px-3 py-1 ${page <= 1 ? "pointer-events-none opacity-40" : ""}`}
+            >
+              이전
+            </Link>
+            <span className="text-[var(--color-muted)]">{page} / {totalPages}</span>
+            <Link
+              href={`/clients/${id}?tab=history&hp=${page + 1}`}
+              aria-disabled={page >= totalPages}
+              className={`rounded border border-[var(--color-border)] px-3 py-1 ${page >= totalPages ? "pointer-events-none opacity-40" : ""}`}
+            >
+              다음
+            </Link>
+          </div>
+        )}
+        {backLink}
+      </div>
+    );
+  }
+
+  // ---- 성과 탭 ----
   // 과업별 월 실적 표는 고객사 전 과업을 선택 연도 1~12월로 전개한다.
   const taskMatrix = await getClientTaskMatrix(ctx, id, undefined, includeVat, year);
   // 특이사항 메모(이력, 최신순). 작성·수정은 고객사 상세 설정 화면에서만, 여기선 읽기 전용.
   const memos = await listClientMemos(ctx, id);
-
-  // 가장 최근 프로젝트(= 계약시작 최신순 정렬의 첫 행)의 계약기간 연도 스팬 배지(m/s).
-  const latestSpan = yearSpan(projectRows[0]?.contractStart ?? null, projectRows[0]?.contractEnd ?? null);
 
   const perf = detail.tasks.reduce((s, t) => s + t.total, 0);
   const contract = detail.contract;
@@ -53,20 +159,19 @@ export default async function ClientDetailPage({
   // 모든 프로젝트가 실적 계약이면 "실적 계약 고객사"로 보고, 달성률 대신 "전년 대비"(실적/전년도 실적)로 표기한다.
   const isPerfClient = projectRows.length > 0 && projectRows.every((p) => p.performanceContract);
 
+  // 프로젝트 누적: 과업별 월 실적과 같은 데이터(taskMatrix)에서 과업별 누적 횟수·금액을 모은다.
+  const cumRows = (taskMatrix?.tasks ?? []).map((t) => {
+    const counts = t.cells.filter((c) => c.count != null);
+    const cumCount = counts.length ? Math.round(counts.reduce((s, c) => s + (c.count ?? 0), 0) * 100) / 100 : null;
+    return { name: t.name, cumCount, contractCount: t.contractCount, cumAmount: t.total, contract: t.contract };
+  });
+  const sumCount = cumRows.reduce((s, r) => s + (r.cumCount ?? 0), 0);
+  const sumAmount = cumRows.reduce((s, r) => s + r.cumAmount, 0);
+  const sumContract = cumRows.reduce((s, r) => s + r.contract, 0);
+
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="flex items-center gap-1.5 text-xl font-semibold">
-          {detail.client.name}
-          <PeriodSpanBadge span={latestSpan} />
-        </h1>
-        <a
-          href={`/clients/${id}/export?year=${year}&period=${period}`}
-          className="rounded border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-primary)]"
-        >
-          CSV 내보내기
-        </a>
-      </div>
+      {header}
       {memos.length > 0 && (
         <section className="mb-6 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-hover)] p-5">
           <h2 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">📝 특이사항 메모</h2>
@@ -159,12 +264,45 @@ export default async function ClientDetailPage({
 
       {taskMatrix && <TaskPerfTable matrix={taskMatrix} />}
 
-      <section className="mb-8 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
-        <h2 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">지출 구성 (선택 구간)</h2>
-        <DonutChart
-          segments={detail.expenses.map((s) => ({ label: expenseCategoryLabel(s.category), value: s.amount }))}
-        />
-      </section>
+      {taskMatrix && (
+        <section className="mb-8 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+          <h2 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">프로젝트 누적</h2>
+          <table className="w-full border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-[var(--color-border)] text-left text-[var(--color-muted)]">
+                <th className="py-2">과업</th>
+                <th className="text-right">누적 횟수</th>
+                <th className="text-right">계약 횟수</th>
+                <th className="text-right">누적 금액</th>
+                <th className="text-right">계약금</th>
+                <th className="text-right">달성률</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cumRows.map((r) => (
+                <tr key={r.name} className="border-b border-[var(--color-border)]">
+                  <td className="py-2">{r.name}</td>
+                  <td className="text-right">{r.cumCount == null ? "—" : num(r.cumCount)}</td>
+                  <td className="text-right">{r.contractCount == null ? "—" : num(r.contractCount)}</td>
+                  <td className="text-right">{num(r.cumAmount)}</td>
+                  <td className="text-right">{num(r.contract)}</td>
+                  <td className="text-right">{formatPercent(attainment(r.cumAmount, r.contract))}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="font-medium">
+                <td className="py-2">합계</td>
+                <td className="text-right">{num(sumCount)}</td>
+                <td className="text-right">—</td>
+                <td className="text-right">{num(sumAmount)}</td>
+                <td className="text-right">{num(sumContract)}</td>
+                <td className="text-right">—</td>
+              </tr>
+            </tfoot>
+          </table>
+        </section>
+      )}
 
       <section className="rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
         <h2 className="mb-3 text-sm font-semibold text-[var(--color-fg)]">월별 실적·청구·입금 ({year})</h2>
@@ -193,10 +331,8 @@ export default async function ClientDetailPage({
             })}
           </tbody>
         </table>
-        <p className="mt-4">
-          <Link href="/dashboard" className="text-sm text-[var(--color-primary)]">← 전사 대시보드</Link>
-        </p>
       </section>
+      {backLink}
     </div>
   );
 }

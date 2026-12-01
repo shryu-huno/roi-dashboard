@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
 import { getRlsContext } from "@/lib/context";
 import { isAllAccess, isTeamScoped } from "@/lib/auth/rbac";
@@ -6,7 +7,7 @@ import {
   getPeriodTotals, getContractTotal, getMonthlyTrend,
   getClientSummaries, rollupPmSummaries,
 } from "@/lib/data/metrics";
-import { attainment, billingRate, collectionRate } from "@/lib/metrics/formulas";
+import { attainment, billingRate, collectionRate, margin } from "@/lib/metrics/formulas";
 import { getIncludeVat } from "@/lib/vat";
 import { getEasywelOnly } from "@/lib/easywel";
 import { formatWon, formatPercent } from "@/lib/format";
@@ -20,21 +21,61 @@ import { PmSummaryTable } from "@/components/dashboard/PmSummaryTable";
 import { EasywelFilterToggle } from "@/components/dashboard/EasywelFilterToggle";
 import { BasisToggle } from "@/components/dashboard/BasisToggle";
 import { getFiscalBasis } from "@/lib/basis";
+import { canSeeStatusTab } from "../weekly-share/tabs";
+import { weeklyRange, loadAdminLists } from "../weekly-share/range";
+import { PartStatusView, type StatusParams } from "../weekly-share/PartStatusView";
+
+const tabCls = (active: boolean) =>
+  active
+    ? "-mb-px border-b-2 border-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-primary)]"
+    : "-mb-px border-b-2 border-transparent px-4 py-2 text-sm text-[var(--color-muted)] hover:text-[var(--color-primary)]";
 
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ year?: string; period?: string }>;
+  searchParams: Promise<{ year?: string; period?: string; tab?: string } & StatusParams>;
 }) {
   const sp = await searchParams;
   const user = await requireUser();
   const ctx = getRlsContext(user);
   const { year, period } = parsePeriodParams(sp, new Date().getFullYear());
   const isAdmin = isAllAccess(user.role);
-  const includeVat = await getIncludeVat();
   // 현대이지웰 필터는 전체 접근(최고관리자·정산담당자) 전용. 그 외는 항상 전체 기준으로 집계한다.
   const easywelOnly = isAdmin ? await getEasywelOnly() : false;
   const fiscalBasis = await getFiscalBasis();
+  // 파트현황 탭: 전체 현황 안의 탭(최고관리자·팀 관리자·파트장만). 파트장은 본인 파트로 고정.
+  const canStatus = canSeeStatusTab(user.role);
+  const tab = canStatus && sp.tab === "status" ? "status" : "company";
+
+  const header = (
+    <>
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-xl font-semibold">전사 대시보드</h1>
+        <div className="flex items-center gap-6">
+          {isAdmin && <EasywelFilterToggle defaultOn={easywelOnly} />}
+          <BasisToggle defaultOn={fiscalBasis} />
+        </div>
+      </div>
+      {canStatus && (
+        <nav className="mb-6 flex flex-wrap gap-1 border-b border-[var(--color-border)]">
+          <Link href="/dashboard?tab=company" className={tabCls(tab === "company")}>전사 현황</Link>
+          <Link href="/dashboard?tab=status" className={tabCls(tab === "status")}>파트현황</Link>
+        </nav>
+      )}
+    </>
+  );
+
+  if (tab === "status") {
+    const [range, adminLists] = await Promise.all([weeklyRange(ctx, undefined), loadAdminLists(user)]);
+    return (
+      <div>
+        {header}
+        <PartStatusView ctx={ctx} user={user} range={range} sp={sp} adminLists={adminLists} partFixed={user.role === "PART_LEADER"} />
+      </div>
+    );
+  }
+
+  const includeVat = await getIncludeVat();
 
   // 각 조회는 독립 트랜잭션이므로 병렬 실행 가능.
   const [totals, contract, trend, clients] = await Promise.all([
@@ -51,21 +92,15 @@ export default async function DashboardPage({
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">전사 대시보드</h1>
-        <div className="flex items-center gap-6">
-          {isAdmin && <EasywelFilterToggle defaultOn={easywelOnly} />}
-          <BasisToggle defaultOn={fiscalBasis} />
-        </div>
-      </div>
+      {header}
       <PeriodFilter year={year} period={period} />
 
       <section className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiCard title="수익률" value="준비중" />
+        <KpiCard title="수익률" value={formatPercent(margin(totals.performance, totals.expense))} />
         <KpiCard title="실적 달성률" value={formatPercent(attainmentV)} sub={`계약금 ${formatWon(contract)}`} />
         <KpiCard title="총 실적" value={formatWon(totals.performance)} />
-        <KpiCard title="총 지출" value="준비중" />
-        <KpiCard title="총 입금" value="준비중" />
+        <KpiCard title="총 지출" value={formatWon(totals.expense)} />
+        <KpiCard title="총 입금" value={formatWon(totals.deposit)} />
       </section>
 
       <section className="mb-8 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">

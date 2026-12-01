@@ -105,7 +105,7 @@ export async function PartStatusView({
   const series = trend.series.map((s) => ({ ...s, color: colorOf(s.id) }));
   const partName = partId ? groups.find((g) => g.id === partId)?.name ?? "" : "";
 
-  // 주소 만들기: 지금 조회 조건을 유지하면서 일부만 바꾼다.
+  // 주소 만들기: 지금 조회 조건을 유지하면서 일부만 바꾼다. 파트현황은 전체 현황(대시보드)의 탭이다.
   const href = (o: { mode?: StatusMode; year?: number; month?: number; part?: string; tv?: string }) => {
     const m = o.mode ?? mode;
     const p = new URLSearchParams({ tab: "status", mode: m, year: String(o.year ?? year), tv: o.tv ?? tv });
@@ -113,7 +113,7 @@ export async function PartStatusView({
     if (m === "quarter" && quarter !== null) p.set("quarter", String(quarter));
     const part = o.part ?? partId;
     if (part) p.set("part", part);
-    return `/weekly-share?${p.toString()}`;
+    return `/dashboard?${p.toString()}`;
   };
 
   // 차트 열: 1~12월 한 칸씩. 월별은 선택한 달, 분기별은 선택한 분기의 세 달을 강조한다. 누르면 그 달의 월별 보기로 이동한다.

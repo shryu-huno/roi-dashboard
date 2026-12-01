@@ -1,5 +1,5 @@
 // 주간 공유 내부 탭과 역할별 접근.
-export type WeeklyTabKey = "batch" | "history" | "status";
+export type WeeklyTabKey = "batch" | "history";
 
 export type WeeklyTab = { key: WeeklyTabKey; label: string; roles?: readonly string[] }; // roles가 없으면 모든 역할
 
@@ -11,7 +11,6 @@ const BID_EDIT_ROLES = ["SUPER_ADMIN", "ADMIN"] as const;
 export const WEEKLY_TABS: readonly WeeklyTab[] = [
   { key: "batch", label: "일지작성" },
   { key: "history", label: "히스토리" },
-  { key: "status", label: "파트현황", roles: VIEW_ROLES },
 ];
 
 const has = (roles: readonly string[], role: string | null | undefined) => !!role && roles.includes(role);

@@ -35,7 +35,7 @@ export async function createClientAction(_prev: ActionState, formData: FormData)
   if (!parsed.data.businessType) return { ok: false, error: "사업자 구분을 선택해주세요." };
   if (!parsed.data.pmIds?.length) return { ok: false, error: "담당 PM을 최소 1명 이상 지정해주세요." };
   await createClient(ctx, parsed.data);
-  revalidatePath("/settings/clients");
+  revalidatePath("/clients");
   return SAVED;
 }
 
@@ -185,7 +185,7 @@ export async function setClientEasywelAction(id: string, on: boolean): Promise<v
   const user = await requireRole("PM");
   const ctx = getRlsContext(user);
   await setClientEasywel(ctx, id, on);
-  revalidatePath("/settings/clients");
+  revalidatePath("/clients");
 }
 
 // 고객사 소프트 삭제(보관) — 관리자 이상(최고관리자·팀 관리자). 팀 관리자는 RLS로 자기 팀 고객사만.
@@ -193,7 +193,7 @@ export async function archiveClientAction(formData: FormData): Promise<void> {
   const user = await requireRole("ADMIN");
   const ctx = getRlsContext(user);
   await archiveClient(ctx, String(formData.get("id")));
-  revalidatePath("/settings/clients");
+  revalidatePath("/clients");
 }
 
 // 보관 취소(복원) — 관리자 이상(최고관리자·팀 관리자). 팀 관리자는 RLS로 자기 팀 고객사만.
@@ -201,7 +201,7 @@ export async function restoreClientAction(formData: FormData): Promise<void> {
   const user = await requireRole("ADMIN");
   const ctx = getRlsContext(user);
   await restoreClient(ctx, String(formData.get("id")));
-  revalidatePath("/settings/clients");
+  revalidatePath("/clients");
 }
 
 // 하드 삭제 — 관리자 이상(최고관리자·팀 관리자). 팀 관리자는 RLS로 자기 팀 고객사만.
@@ -210,7 +210,7 @@ export async function hardDeleteClientAction(formData: FormData): Promise<void> 
   const user = await requireRole("ADMIN");
   const ctx = getRlsContext(user);
   await hardDeleteClient(ctx, String(formData.get("id")));
-  revalidatePath("/settings/clients");
+  revalidatePath("/clients");
 }
 
 // 부가세 포함 표시 여부(전체 대시보드·리포트에 적용). 쿠키로 저장, 기본 On.

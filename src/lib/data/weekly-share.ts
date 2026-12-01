@@ -410,3 +410,15 @@ export function loadWeeklyHistory(ctx: RlsContext, p: { pmIds: string[]; weeks: 
     };
   });
 }
+
+/**
+ * 고객사 상세 '운영 히스토리' 탭용: 이 고객사의 주간 공유 기록 전체(작성자 무관)를 최신순으로 읽는다.
+ * SELECT RLS가 app_can_see_client이라, 이 고객사를 볼 수 있으면 담당 PM 전원의 기록이 보인다
+ * (담당 PM 열거 없이 clientId로 바로 조회). buildHistoryRows(single)에 그대로 넘긴다.
+ */
+export function loadClientHistoryShares(ctx: RlsContext, clientId: string): Promise<HistoryShare[]> {
+  return withRLS(ctx, async (tx) => {
+    const shares = await tx.weeklyShare.findMany({ where: { clientId }, include: shareInclude });
+    return shares.map((r) => ({ ...toShareView(r), clientId: r.clientId, weekStart: ymdOf(r.weekStart), authorId: r.createdById }));
+  });
+}

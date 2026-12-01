@@ -1,0 +1,977 @@
+<!doctype html>
+<html lang="ko" class="h-full">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HUNO 대시보드 목업 — PM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+  /* roi-dashboard src/app/globals.css 그대로 */
+  :root {
+    --color-bg: #F7F9FC;
+    --color-surface: #FFFFFF;
+    --color-primary: #2563EB;
+    --color-fg: #0F172A;
+    --color-muted: #64748B;
+    --color-border: #E8EDF4;
+    --color-hover: #E8EFFC;
+    --color-success: #10B981;
+    --color-danger: #F43F5E;
+    --color-sidebar: #0F172A;
+    --radius-card: 14px;
+  }
+  html, body { margin: 0; }
+  body {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  }
+</style>
+</head>
+<body class="flex min-h-full flex-col">
+<div class="flex min-h-full flex-1">
+  <aside id="sidebar" class="sticky top-0 h-screen w-56 shrink-0 self-start overflow-y-auto bg-[var(--color-sidebar)] p-4 text-white"></aside>
+  <div class="flex min-w-0 flex-1 flex-col">
+    <header class="flex items-center justify-end gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-3">
+      <span id="role-pill" class="rounded-full bg-[var(--color-bg)] px-2 py-0.5 text-xs text-[var(--color-muted)]"></span>
+      <span id="email" class="text-sm text-[var(--color-fg)]"></span>
+      <button type="button" class="rounded border border-[var(--color-border)] px-2 py-1 text-xs">로그아웃</button>
+    </header>
+    <main id="main" class="flex-1 p-8"></main>
+  </div>
+</div>
+<div class="pointer-events-none fixed bottom-3 right-3 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 shadow-sm">목업 · 예시 데이터</div>
+
+<script>
+(function () {
+  const ROLE = "pm"; // "admin"(최고관리자 기준) | "pm"
+  const isAdmin = ROLE === "admin";
+
+  // ---------- 포맷 (src/lib/format.ts) ----------
+  const formatWon = (v) => (v === null || v === undefined ? "—" : `${Math.round(v).toLocaleString("ko-KR")}원`);
+  const formatPercent = (v) => (v === null || v === undefined || !isFinite(v) ? "—" : `${(v * 100).toFixed(1)}%`);
+  const formatThousands = (v) => Number(v).toLocaleString("ko-KR");
+  const formatWonCompact = (v) => (v === 0 ? "0" : Math.abs(v) >= 1e8 ? `${(v / 1e8).toFixed(1).replace(/\.0$/, "")}억` : `${Math.round(v / 1e4).toLocaleString("ko-KR")}만`);
+  const num = (n) => Math.round(n).toLocaleString("ko-KR");
+  const attainment = (p, c) => (c ? p / c : null);
+
+  // ---------- 예시 데이터 ----------
+  const W = [6, 7, 9, 10, 8, 11, 9, 12, 13, 12, 3, 0]; // 월별 비중(합 100). 11월 진행 중, 12월 미도래
+  const PARTS = [{ id: "p1", name: "1파트", color: "#2a78d6" }, { id: "p2", name: "2파트", color: "#eb6834" }];
+  const memo = (content, author, at) => ({ content, author, at });
+  const ALL = [
+    { id: "c1", name: "가온전자", status: "진행중", industry: "제조", pm: "김하늘", part: "p1", businessType: "휴노", contract: 180000000, rate: 0.72, span: "s", bill: ["월"], report: ["분기"], easywel: true, memos: [memo("12월 특강은 담당자 요청으로 오후 시간대로 변경.", "김하늘", "2026-11-20 14:02")] },
+    { id: "c2", name: "누리금융", status: "진행중", industry: "금융", pm: "김하늘", part: "p1", businessType: "휴노INC", contract: 120000000, rate: 0.58, span: "m", bill: ["분기"], report: ["중간", "최종"], easywel: false, memos: [] },
+    { id: "c3", name: "다온제약", status: "진행중", industry: "제약", pm: "김하늘", part: "p1", businessType: "휴노", contract: 96000000, rate: 0.41, span: "s", bill: ["월"], report: ["월"], easywel: false, memos: [memo("신규 입사자 안내 메일 재발송 요청.", "김하늘", "2026-11-12 09:40")] },
+    { id: "c4", name: "라온물산", status: "진행중", industry: "유통", pm: "이도윤", part: "p1", businessType: "휴노", contract: 150000000, rate: 0.66, span: "m", bill: ["분기"], report: ["분기"], easywel: true, memos: [] },
+    { id: "c5", name: "마루건설", status: "계약만료", industry: "건설", pm: "박서연", part: "p2", businessType: "휴노INC", contract: 60000000, rate: 1.0, span: "s", bill: ["최종"], report: ["최종"], easywel: false, memos: [memo("계약 종료 보고서 전달 완료.", "박서연", "2026-10-30 17:15")] },
+  ];
+  const ARCHIVED = [{ id: "x1", name: "바다식품", status: "계약만료" }];
+  const TASKS = [
+    { id: "t1", name: "전문가 상담", price: 80000, share: 0.4 },
+    { id: "t2", name: "프로그램(체험형)", price: 300000, share: 0.3 },
+    { id: "t3", name: "프로그램(강의형)", price: 1500000, share: 0.2 },
+    { id: "t4", name: "심리진단", price: 30000, share: 0.1 },
+  ];
+  ALL.forEach((c) => {
+    c.perf = Math.round(c.contract * c.rate);
+    c.months = W.map((w, i) => {
+      const m = i + 1;
+      const performance = Math.round((c.perf * w) / 100);
+      const billing = m <= 9 ? performance : m === 10 ? Math.round(performance / 2) : 0;
+      const deposit = m <= 8 ? billing : 0;
+      return { month: m, performance, billing, deposit, expense: Math.round(performance * 0.24), unpaid: billing - deposit };
+    });
+    c.billing = c.months.reduce((s, m) => s + m.billing, 0);
+    c.deposit = c.months.reduce((s, m) => s + m.deposit, 0);
+    c.expense = c.months.reduce((s, m) => s + m.expense, 0);
+  });
+  const R = (pm, part, client, wk, range, a, b, note, stamp, other) => ({ pm, part, client, wk, range, a, b, note, stamp, other });
+  const HIST = [
+      R("김하늘", "1파트", "가온전자", "11월 4주차", "11/22–11/28", "개인상담 5건, 특강 장소 확정", "12월 특강 공지 발송", "—", "11/28(금) 17:20"),
+      R("김하늘", "1파트", "가온전자", "11월 3주차", "11/15–11/21", "3분기 보고서 전달", "특강 주제 협의", "담당자 교체 예정", "11/21(금) 16:05"),
+      R("김하늘", "1파트", "누리금융", "11월 4주차", "11/22–11/28", null, null, null, "11/28(금) 17:22"),
+      R("김하늘", "1파트", "다온제약", "11월 4주차", "11/22–11/28", "신규 입사자 안내 메일 발송", "이용률 점검 후 재안내", "—", "11/27(목) 11:40"),
+      R("김하늘", "1파트", null, "11월 4주차", "11/22–11/28", "사내 매뉴얼 개정 TF 회의 참석", "TF 2차 회의", "—", "11/28(금) 17:30", ["TF"]),
+      R("이도윤", "1파트", "라온물산", "11월 4주차", "11/22–11/28", "심리검사 결과지 발송 완료", "결과 해석 세션 2회", "—", "11/28(금) 15:10"),
+      R("박서연", "2파트", "마루건설", "11월 4주차", "11/22–11/28", "계약 종료 보고서 전달", "재계약 의사 확인", "—", "11/26(수) 10:02"),
+    ];
+  const mine = isAdmin ? ALL : ALL.filter((c) => c.pm === "김하늘");
+  const byId = (id) => ALL.find((c) => c.id === id);
+
+  // ---------- 상태 ----------
+  const S = {
+    view: "dash", dashTab: "company", clientId: null, settingsId: null, weeklyTab: "batch",
+    perfClient: null, perfYear: 2026, perfMonth: 11, comboOpen: false, counts: {},
+    sort: "name", query: "", easywelOnly: false, detailTab: "perf", histPage: 1, projOpen: {}, cycleOpen: {},
+  };
+
+  // ---------- 사이드바 (src/lib/shell/nav.ts 개편안) ----------
+  function sidebar() {
+    const active = (v) => S.view === v || (v === "clients" && (S.view === "clientDetail" || S.view === "clientSettings"));
+    const link = (v, label, indent) =>
+      `<a href="#" data-act="nav:${v}" class="rounded ${indent ? "pl-5 pr-2" : "px-2"} py-2 text-sm ${active(v) ? "bg-white/10 font-semibold text-white" : "text-white/80 hover:bg-white/10 hover:text-white"}">${label}</a>`;
+    const opsOn = S.view === "weekly" || S.view === "perf" || S.view === "billing";
+    return `
+      <a href="#" data-act="nav:dash" class="mb-6 block px-2 text-lg font-semibold">HUNO 대시보드</a>
+      <nav class="flex flex-col gap-1">
+        ${link("dash", "전체 현황")}
+        ${link("clients", "고객사 관리")}
+        <div class="px-2 pb-1 pt-2 text-xs font-semibold ${opsOn ? "text-white" : "text-white/50"}">운영 관리</div>
+        ${link("weekly", "주간 공유", true)}
+        ${link("perf", "실적 입력", true)}
+        ${link("billing", "청구·입금 입력", true)}
+        ${isAdmin ? link("users", "유저 관리") : ""}
+      </nav>`;
+  }
+
+  // ---------- 공통 조각 ----------
+  const card = "rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]";
+  const tabs = (act, list, cur) => `
+    <nav class="mb-6 flex flex-wrap gap-1 border-b border-[var(--color-border)]">
+      ${list.map(([k, label]) => `<a href="#" data-act="${act}:${k}" class="${k === cur
+        ? "-mb-px border-b-2 border-[var(--color-primary)] px-4 py-2 text-sm font-medium text-[var(--color-primary)]"
+        : "-mb-px border-b-2 border-transparent px-4 py-2 text-sm text-[var(--color-muted)] hover:text-[var(--color-primary)]"}">${label}</a>`).join("")}
+    </nav>`;
+  const toggleSwitch = (on, label) => `
+    <div class="flex items-center gap-2 text-sm text-[var(--color-fg)]">
+      <button type="button" role="switch" aria-checked="${on}" data-act="noop" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[var(--color-border)] transition-colors" style="background-color:${on ? "var(--color-primary)" : "var(--color-surface)"}">
+        <span class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform" style="transform:translateX(${on ? 18 : 2}px)"></span>
+      </button>
+      <span>${label}</span>
+    </div>`;
+  const periodFilter = (withQuarters) => `
+    <form onsubmit="return false" class="mb-6 flex flex-wrap items-end gap-3 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+      <label class="flex flex-col text-xs text-[var(--color-muted)]">연도
+        <input type="number" value="2026" class="mt-1 w-28 rounded border border-[var(--color-border)] px-3 py-2 text-sm">
+      </label>
+      <label class="flex flex-col text-xs text-[var(--color-muted)]">기간
+        <select class="mt-1 w-40 rounded border border-[var(--color-border)] px-3 py-2 text-sm">
+          <option>전체</option><option>상반기</option><option>하반기</option>
+          ${withQuarters ? [1, 2, 3, 4].map((q) => `<option>${q}분기</option>`).join("") : ""}
+          ${Array.from({ length: 12 }, (_, i) => `<option>${i + 1}월</option>`).join("")}
+        </select>
+      </label>
+      <button type="button" class="rounded bg-[var(--color-primary)] px-4 py-2 text-sm text-white">조회</button>
+    </form>`;
+  const kpi = (title, value, sub) => `
+    <div class="rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-sm">
+      <div class="text-xs text-[var(--color-muted)]">${title}</div>
+      <div class="mt-1 text-2xl font-semibold text-[var(--color-fg)]">${value}</div>
+      ${sub ? `<div class="mt-1 text-xs text-[var(--color-muted)]">${sub}</div>` : ""}
+    </div>`;
+  const funnel = (steps) => {
+    const max = Math.max(1, ...steps.map((s) => s.amount));
+    return `<div class="flex flex-col gap-2">${steps.map((s) => `
+      <div class="flex items-center gap-3">
+        <div class="w-16 shrink-0 text-xs text-[var(--color-muted)]">${s.label}</div>
+        <div class="relative h-7 flex-1 rounded bg-[var(--color-bg)]"><div class="h-7 rounded bg-[var(--color-primary)]" style="width:${(s.amount / max) * 100}%"></div></div>
+        <div class="w-32 shrink-0 text-right text-xs text-[var(--color-fg)]">${formatWon(s.amount)}</div>
+        <div class="w-16 shrink-0 text-right text-xs text-[var(--color-muted)]">${s.rate ?? ""}</div>
+      </div>`).join("")}</div>`;
+  };
+  const trendChart = (points) => {
+    const Wd = 720, H = 200, pad = 24;
+    const maxPerf = Math.max(1, ...points.map((p) => p.performance));
+    const barW = (Wd - pad * 2) / points.length;
+    const x = (i) => pad + i * barW + barW / 2;
+    const y = (v) => H - pad - (v / maxPerf) * (H - pad * 2);
+    return `
+      <div class="relative">
+        <div class="mb-3 flex flex-wrap items-center gap-4 text-xs text-[var(--color-muted)]">
+          <span class="flex items-center gap-1.5"><span class="inline-block h-3 w-3 rounded-sm bg-[var(--color-primary)]"></span>월별 실적(막대)</span>
+        </div>
+        <svg width="100%" viewBox="0 0 ${Wd} ${H}" class="max-w-full">
+          ${points.map((p, i) => `<rect x="${x(i) - barW * 0.35}" y="${y(p.performance)}" width="${barW * 0.7}" height="${H - pad - y(p.performance)}" fill="var(--color-primary)" opacity="0.85"><title>${p.month}월 실적 ${formatWon(p.performance)}</title></rect>`).join("")}
+          ${points.map((p, i) => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--color-muted)">${p.month}월</text>`).join("")}
+        </svg>
+      </div>`;
+  };
+  const spanBadge = (span) => span ? `<span title="${span === "m" ? "최근 프로젝트 계약기간이 해를 넘김" : "최근 프로젝트 계약기간이 같은 해"}" class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] text-xs font-semibold leading-none text-[var(--color-muted)]">${span}</span>` : "";
+  const manualBtn = `<button type="button" class="rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-white shadow-sm transition-opacity hover:opacity-90">📘 매뉴얼</button>`;
+  const pager = `<div class="mt-3 flex items-center justify-center gap-3 text-sm">
+      <button disabled class="rounded border border-[var(--color-border)] px-3 py-1 disabled:opacity-40">이전</button>
+      <span class="text-[var(--color-muted)]">1 / 1</span>
+      <button disabled class="rounded border border-[var(--color-border)] px-3 py-1 disabled:opacity-40">다음</button></div>`;
+
+  // ---------- 전체 현황 (dashboard/page.tsx + 파트현황 탭 이동) ----------
+  function viewDashboard() {
+    const head = `
+      <div class="mb-4 flex items-center justify-between">
+        <h1 class="text-xl font-semibold">전사 대시보드</h1>
+        <div class="flex items-center gap-6">
+          ${isAdmin ? `<label class="flex items-center gap-2 text-sm text-[var(--color-fg)]"><input type="checkbox"> 현대이지웰만</label>` : ""}
+          ${toggleSwitch(false, "프로젝트 기준")}
+        </div>
+      </div>
+      ${isAdmin ? tabs("dashTab", [["company", "전사 현황"], ["status", "파트현황"]], S.dashTab) : ""}`;
+    if (isAdmin && S.dashTab === "status") return head + viewPartStatus();
+
+    const contract = mine.reduce((s, c) => s + c.contract, 0);
+    const perf = mine.reduce((s, c) => s + c.perf, 0);
+    const billing = mine.reduce((s, c) => s + c.billing, 0);
+    const deposit = mine.reduce((s, c) => s + c.deposit, 0);
+    const trend = W.map((_, i) => ({ month: i + 1, performance: mine.reduce((s, c) => s + c.months[i].performance, 0) }));
+    const sec = "mb-8 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5";
+    const h2 = (t) => `<h2 class="mb-3 text-sm font-semibold text-[var(--color-fg)]">${t}</h2>`;
+    const pmMap = {};
+    mine.forEach((c) => { const p = pmMap[c.pm] || (pmMap[c.pm] = { label: c.pm, clientCount: 0, performance: 0, expense: 0 }); p.clientCount++; p.performance += c.perf; p.expense += c.expense; });
+
+    return head + periodFilter(false) + `
+      <section class="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        ${kpi("수익률", "준비중")}
+        ${kpi("실적 달성률", formatPercent(attainment(perf, contract)), `계약금 ${formatWon(contract)}`)}
+        ${kpi("총 실적", formatWon(perf))}
+        ${kpi("총 지출", "준비중")}
+        ${kpi("총 입금", "준비중")}
+      </section>
+      <section class="${sec}">${h2("수익 흐름")}${funnel([
+        { label: "계약금", amount: contract, rate: null },
+        { label: "실적", amount: perf, rate: formatPercent(attainment(perf, contract)) },
+        { label: "청구", amount: billing, rate: formatPercent(billing / perf) },
+        { label: "입금", amount: deposit, rate: formatPercent(deposit / billing) },
+      ])}</section>
+      <section class="${sec}">${h2("월별 추이 (실적 막대)")}${trendChart(trend)}</section>
+      <section class="${sec}">${h2("고객사별 요약")}
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          <input placeholder="고객사명 검색" class="w-56 rounded border border-[var(--color-border)] px-3 py-2 text-sm">
+          <select class="rounded border border-[var(--color-border)] px-3 py-2 text-sm"><option>가나다순</option><option>금액순</option><option>최신순</option><option>PM별</option><option>업종별</option></select>
+          <span class="text-xs text-[var(--color-muted)]">${mine.length}개</span>
+        </div>
+        <table class="w-full border-collapse text-sm">
+          <thead><tr class="border-b border-[var(--color-border)] text-left text-[var(--color-muted)]"><th class="py-2">고객사</th><th>PM</th><th>업종</th><th>실적</th><th>지출</th><th>수익률</th><th>달성률</th></tr></thead>
+          <tbody>${mine.map((c) => `<tr class="border-b border-[var(--color-border)]">
+            <td class="py-2"><a href="#" data-act="client:${c.id}" class="text-[var(--color-primary)]">${c.name}</a></td>
+            <td>${c.pm}</td><td>${c.industry}</td><td>${formatWon(c.perf)}</td><td>${formatWon(c.expense)}</td><td>준비중</td><td>${formatPercent(c.rate)}</td></tr>`).join("")}</tbody>
+        </table>
+      </section>
+      ${isAdmin ? `<section class="rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">${h2("PM별 집계")}
+        <table class="w-full border-collapse text-sm">
+          <thead><tr class="border-b border-[var(--color-border)] text-left text-[var(--color-muted)]"><th class="py-2">PM</th><th>담당 고객사</th><th>실적</th><th>지출</th><th>수익률</th></tr></thead>
+          <tbody>${Object.values(pmMap).map((p) => `<tr class="border-b border-[var(--color-border)]"><td class="py-2">${p.label}</td><td>${p.clientCount}</td><td>${formatWon(p.performance)}</td><td>${formatWon(p.expense)}</td><td>준비중</td></tr>`).join("")}</tbody>
+        </table></section>` : ""}`;
+  }
+
+  // ---------- 파트현황 (weekly-share/PartStatusView.tsx 그대로, 위치만 전체 현황으로) ----------
+  function viewPartStatus() {
+    const FIELD = "flex shrink-0 flex-col items-center text-[15px] font-semibold text-[var(--color-fg)]";
+    const selectCls = "h-[38px] rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-fg)] outline-none focus:border-[var(--color-primary)]";
+    const stepBtn = "h-[38px] w-9 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] text-base text-[var(--color-muted)] hover:text-[var(--color-fg)] disabled:cursor-default disabled:opacity-40";
+    const th = "px-3 py-3 text-center text-sm font-bold text-[var(--color-muted)] whitespace-nowrap";
+    const td = "px-3 py-3 text-center align-middle tabular-nums";
+    const seg = (items, cur) => `<div class="mt-1.5 inline-flex h-[38px] items-center gap-0.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5">${items.map((l) => `<button type="button" class="h-8 rounded-[8px] px-3 text-sm font-medium ${l === cur ? "bg-[var(--color-surface)] text-[var(--color-primary)] shadow-sm" : "text-[var(--color-muted)]"}">${l}</button>`).join("")}</div>`;
+    const groups = PARTS.map((p) => {
+      const cs = ALL.filter((c) => c.part === p.id);
+      const pms = [...new Set(cs.map((c) => c.pm))];
+      const monthly = W.map((_, i) => cs.reduce((s, c) => s + c.months[i].performance, 0));
+      return { ...p, cs, pms, contract: cs.reduce((s, c) => s + c.contract, 0), cumulative: cs.reduce((s, c) => s + c.perf, 0), monthly };
+    });
+    const tot = { contract: ALL.reduce((s, c) => s + c.contract, 0), cumulative: ALL.reduce((s, c) => s + c.perf, 0) };
+    const rateBar = (r) => `<span class="inline-flex items-center gap-2"><span class="inline-block h-1.5 w-14 overflow-hidden rounded-full align-middle" style="background:#cde2fb"><i class="block h-full rounded-full" style="width:${Math.min(100, Math.round(r * 100))}%;background:#2a78d6"></i></span><span>${formatPercent(r)}</span></span>`;
+    const cards = [{ id: "all", name: "전체", pmCount: 3, clientCount: ALL.length, contract: tot.contract, cumulative: tot.cumulative }]
+      .concat(groups.map((g) => ({ id: g.id, name: g.name, color: g.color, pmCount: g.pms.length, clientCount: g.cs.length, contract: g.contract, cumulative: g.cumulative })));
+    const totals = W.map((_, i) => groups.reduce((s, g) => s + g.monthly[i], 0));
+    const max = Math.max(...totals) * 1.15;
+    const ticks = [0, 1, 2, 3, 4].map((k) => (max * k) / 4);
+    const q = (arr, k) => arr.slice(k * 3, k * 3 + 3).reduce((a, b) => a + b, 0);
+
+    return `
+    <div class="flex flex-col gap-4">
+      <div class="rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <div class="flex flex-wrap items-end gap-4">
+          <label class="${FIELD}">파트<select class="mt-1.5 w-36 ${selectCls}"><option>전체</option>${PARTS.map((p) => `<option>${p.name}</option>`).join("")}</select></label>
+          <div class="${FIELD}">기간${seg(["전체", "월별", "분기별"], "전체")}</div>
+          <div class="${FIELD}">연도<div class="mt-1.5 flex items-center gap-1.5"><button type="button" class="${stepBtn}">‹</button><input value="2026년" class="w-28 ${selectCls} text-center"><button type="button" class="${stepBtn}" disabled>›</button></div></div>
+        </div>
+      </div>
+      <div class="${card} flex flex-wrap items-center gap-x-5 gap-y-1 px-5 py-3 text-sm text-[var(--color-muted)]">
+        <span><b class="text-[var(--color-fg)]">전체</b> · 2026년 전체 · 담당자 3명 · 고객사 ${ALL.length}곳</span>
+        <span>2026년 누적 <b class="text-[var(--color-fg)]">${formatWon(tot.cumulative)}</b></span>
+        <span class="ml-auto text-xs">부가세 미포함 기준</span>
+      </div>
+      <section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        ${cards.map((c) => `
+          <a href="#" data-act="noop" class="flex flex-col gap-3 rounded-[14px] border p-4 ${c.id === "all" ? "border-[var(--color-primary)] ring-4 ring-[var(--color-hover)] bg-[var(--color-bg)]" : "border-[var(--color-border)] hover:border-[var(--color-muted)] bg-[var(--color-surface)]"}">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 class="flex items-center gap-1.5 text-[15px] font-bold">${c.color ? `<i class="inline-block h-2.5 w-2.5 rounded-[3px]" style="background:${c.color}"></i>` : ""}${c.name}</h3>
+              <span class="text-xs text-[var(--color-muted)]">담당자 ${c.pmCount}명 · 고객사 ${c.clientCount}곳</span>
+            </div>
+            <div><div class="text-xs text-[var(--color-muted)]">2026년 누적 실적</div>
+              <div class="text-xl font-bold tracking-tight tabular-nums">${num(c.cumulative)}<small class="ml-0.5 text-[13px] font-semibold text-[var(--color-muted)]">원</small></div></div>
+            <div class="flex flex-col gap-1.5">
+              <div class="flex justify-between gap-2 text-xs text-[var(--color-muted)]"><span>2026년 귀속 계약 ${num(c.contract)}원 대비</span><b class="tabular-nums text-[var(--color-fg)]">${formatPercent(c.cumulative / c.contract)}</b></div>
+              <div class="h-1.5 overflow-hidden rounded-full" style="background:#cde2fb"><i class="block h-full rounded-full" style="width:${Math.min(100, Math.round((c.cumulative / c.contract) * 100))}%;background:#2a78d6"></i></div>
+            </div>
+          </a>`).join("")}
+      </section>
+      <section class="${card} p-5">
+        <div class="mb-3 flex flex-wrap items-baseline gap-3"><h2 class="text-base font-semibold">월별 실적 추이</h2></div>
+        <div class="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--color-muted)]">${groups.map((g) => `<span class="inline-flex items-center gap-1.5"><i class="inline-block h-2.5 w-2.5 rounded-[3px]" style="background:${g.color}"></i>${g.name}</span>`).join("")}</div>
+        <div class="grid grid-cols-[48px_minmax(0,1fr)] gap-2">
+          <div class="relative h-[200px]">${ticks.map((t) => `<span class="absolute right-0 translate-y-1/2 text-[11px] tabular-nums text-[var(--color-muted)]" style="bottom:${(t / max) * 100}%">${formatWonCompact(t)}</span>`).join("")}</div>
+          <div>
+            <div class="relative flex h-[200px] items-end justify-around border-b border-[var(--color-border)]">
+              ${totals.map((t, i) => `<div class="flex h-full w-full max-w-[24px] flex-col-reverse items-stretch ${i === 10 ? "opacity-50" : ""}" title="2026년 ${i + 1}월">${groups.map((g) => `<div style="height:${(g.monthly[i] / max) * 100}%;background:${g.color};margin-top:2px"></div>`).join("")}</div>`).join("")}
+            </div>
+            <div class="mt-1 flex justify-around text-[11px] text-[var(--color-muted)]">${W.map((_, i) => `<span class="w-full text-center ${i === 11 ? "opacity-40" : ""}">${i + 1}월</span>`).join("")}</div>
+          </div>
+        </div>
+        <details class="mt-4"><summary class="cursor-pointer text-sm font-medium text-[var(--color-primary)]">표로 보기</summary></details>
+      </section>
+      <section class="${card} p-5">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-baseline gap-3"><h2 class="text-base font-semibold">분기별 실적</h2><span class="text-sm text-[var(--color-muted)]">파트별 · 단위 원</span></div>
+          <div class="inline-flex gap-0.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5">
+            <a href="#" data-act="noop" class="rounded-[8px] px-3 py-1.5 text-sm font-medium bg-[var(--color-surface)] text-[var(--color-primary)] shadow-sm">분기별</a>
+            <a href="#" data-act="noop" class="rounded-[8px] px-3 py-1.5 text-sm font-medium text-[var(--color-muted)]">최근 3개월</a>
+          </div>
+        </div>
+        <div class="overflow-x-auto"><table class="w-full min-w-[720px] text-sm">
+          <thead><tr class="border-b border-[var(--color-border)]"><th class="${th}">파트</th>${[1, 2, 3, 4].map((k) => `<th class="${th} ${k === 4 ? "bg-[var(--color-hover)] text-[var(--color-primary)]" : ""}">${k}분기</th>`).join("")}<th class="${th}">2026년 누적</th><th class="${th}">2026년 귀속 계약금</th><th class="${th}">달성률</th></tr></thead>
+          <tbody>
+            ${groups.map((g) => `<tr class="border-b border-[var(--color-border)]"><td class="${td} font-semibold"><span class="inline-flex items-center gap-1.5"><i class="inline-block h-2.5 w-2.5 rounded-[3px]" style="background:${g.color}"></i>${g.name}</span></td>${[0, 1, 2, 3].map((k) => `<td class="${td} ${k === 3 ? "bg-[var(--color-hover)]" : ""}">${num(q(g.monthly, k))}</td>`).join("")}<td class="${td}">${num(g.cumulative)}</td><td class="${td}">${num(g.contract)}</td><td class="${td}">${rateBar(g.cumulative / g.contract)}</td></tr>`).join("")}
+            <tr class="font-bold"><td class="${td} font-semibold">합계</td>${[0, 1, 2, 3].map((k) => `<td class="${td} ${k === 3 ? "bg-[var(--color-hover)]" : ""}">${num(q(totals, k))}</td>`).join("")}<td class="${td}">${num(tot.cumulative)}</td><td class="${td}">${num(tot.contract)}</td><td class="${td}">${rateBar(tot.cumulative / tot.contract)}</td></tr>
+          </tbody></table></div>
+      </section>
+      <section class="${card} p-5">
+        <div class="mb-1 flex flex-wrap items-baseline gap-3"><h2 class="text-base font-semibold">파트별 PM 담당 고객사</h2></div>
+        <div class="mt-3 overflow-x-auto"><table class="w-full min-w-[720px] table-fixed text-sm">
+          <colgroup><col style="width:14%"><col style="width:10%"><col style="width:50%"><col style="width:26%"></colgroup>
+          <thead><tr class="border-b border-[var(--color-border)]"><th class="${th}">PM</th><th class="${th}">고객사 수</th><th class="${th}">담당 고객사 · 계약 전체 금액</th><th class="${th}">계약 전체 금액 합계</th></tr></thead>
+          <tbody>${groups.map((g) => `
+            <tr class="bg-[var(--color-bg)]"><td colspan="4" class="px-3 py-2 text-sm font-bold"><span class="inline-flex items-center gap-1.5"><i class="inline-block h-2.5 w-2.5 rounded-[3px]" style="background:${g.color}"></i>${g.name}</span><span class="ml-3 font-medium text-[var(--color-muted)]">담당자 ${g.pms.length}명 · 고객사 ${g.cs.length}곳 · 계약 전체 금액 ${num(g.contract)}원</span></td></tr>
+            ${g.pms.map((pm) => { const cs = g.cs.filter((c) => c.pm === pm); const sum = cs.reduce((s, c) => s + c.contract, 0); return `
+            <tr class="border-b border-[var(--color-border)]"><td class="${td} font-semibold">${pm}</td><td class="${td}"><b>${cs.length}</b>곳</td>
+              <td class="px-3 py-3 align-middle"><div class="flex flex-wrap justify-center gap-1.5">${cs.map((c) => `<span class="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] px-2.5 py-1 text-xs">${c.name}<small class="tabular-nums text-[var(--color-muted)]">${formatWonCompact(c.contract)}</small></span>`).join("")}</div></td>
+              <td class="${td}"><b>${num(sum)}</b>원</td></tr>`; }).join("")}`).join("")}
+          </tbody>
+          <tfoot><tr class="border-t border-[var(--color-border)] font-bold"><td class="${td}">합계 <span class="text-xs font-normal text-[var(--color-muted)]">담당자 3명</span></td><td class="${td}">${ALL.length}곳</td><td></td><td class="${td}">${num(tot.contract)}원<div class="mt-0.5 text-xs font-normal text-[var(--color-muted)]">2026년 귀속 ${num(tot.contract)}원</div></td></tr></tfoot>
+        </table></div>
+      </section>
+    </div>`;
+  }
+
+  // ---------- 고객사 관리 (clients/page.tsx 카드 목록 + settings/clients 관리 기능 통합) ----------
+  function clientCards() {
+    const q = S.query.trim();
+    let list = (S.easywelOnly ? mine.filter((c) => c.easywel) : mine).filter((c) => !q || (S.sort === "pm" ? c.pm : S.sort === "industry" ? c.industry : c.name).includes(q));
+    const sorters = { name: (a, b) => a.name.localeCompare(b.name, "ko"), amount: (a, b) => b.contract - a.contract, recent: () => 0, pm: (a, b) => a.pm.localeCompare(b.pm, "ko"), industry: (a, b) => a.industry.localeCompare(b.industry, "ko") };
+    list = list.slice().sort(sorters[S.sort]);
+    if (!list.length) return `<p class="text-[var(--color-muted)]">검색 결과가 없습니다.</p>`;
+    return `<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">${list.map((c) => `
+      <div data-act="client:${c.id}" class="block cursor-pointer rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-sm hover:border-[var(--color-primary)]">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <div class="truncate text-base font-medium text-[var(--color-fg)]">${c.name}</div>
+            ${spanBadge(c.span)}
+            <span class="shrink-0 text-xs text-[var(--color-muted)]">${formatThousands(Math.round(c.contract / 1000))}</span>
+          </div>
+          <div class="shrink-0 text-sm font-semibold text-[var(--color-primary)]">${formatPercent(c.rate)}</div>
+        </div>
+        <div class="mt-1 flex items-end justify-between gap-2">
+          <div class="text-xs text-[var(--color-muted)]">${c.status} · ${c.industry}${isAdmin ? ` · ${c.pm}` : ""}</div>
+          <div class="shrink-0 text-right text-xs text-[var(--color-fg)]">청구:${c.bill.join("·")} | 보고:${c.report.join("·")}</div>
+        </div>
+        ${c.memos.length ? `<div class="mt-2 flex items-start gap-1 border-t border-[var(--color-border)] pt-2 text-xs text-[var(--color-muted)]" title="${c.memos[0].content}"><span class="shrink-0">📝 ${c.memos.length}</span><span class="truncate">${c.memos[0].content}</span></div>` : ""}
+        <div class="mt-2 flex items-center justify-between gap-2 border-t border-[var(--color-border)] pt-2 text-sm">
+          <a href="#" data-act="settings:${c.id}" class="rounded border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-primary)] hover:border-[var(--color-primary)]">프로젝트 상세 설정</a>
+          ${isAdmin ? `<div class="flex items-center gap-3">
+            <label data-act="stop" class="flex items-center gap-1.5 text-xs text-[var(--color-fg)]"><input type="checkbox" ${c.easywel ? "checked" : ""}> 현대이지웰</label>
+            <button type="button" data-act="stop" class="text-xs text-[var(--color-danger)]">삭제(숨김)</button></div>` : ""}
+        </div>
+      </div>`).join("")}</div>`;
+  }
+  function viewClients() {
+    const sorts = [["name", "가나다순"], ["amount", "금액순"], ["recent", "최신순"], ["pm", "PM별"], ["industry", "업종별"]].filter(([k]) => isAdmin || k !== "pm");
+    const field = "rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-fg)] outline-none focus:border-[var(--color-primary)]";
+    return `
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3"><h1 class="text-xl font-semibold">고객사 관리</h1>${manualBtn}</div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select data-input="sort" class="${field}">${sorts.map(([k, l]) => `<option value="${k}" ${S.sort === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+          <input type="search" data-input="query" value="${S.query}" placeholder="${S.sort === "pm" ? "PM 검색" : S.sort === "industry" ? "업종 검색" : "고객사 검색"}" class="w-56 ${field}">
+          ${isAdmin ? `<label class="flex items-center gap-2 text-sm text-[var(--color-fg)]"><input type="checkbox" data-input="easywel" ${S.easywelOnly ? "checked" : ""}> 현대이지웰만</label>` : ""}
+          <label class="flex items-center gap-2 text-sm text-[var(--color-fg)]"><input type="checkbox"> 부가세 포함</label>
+        </div>
+      </div>
+      ${isAdmin ? `
+      <form onsubmit="return false" class="mb-6 flex flex-wrap items-end gap-3 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <label class="flex flex-col text-xs text-[var(--color-muted)]">고객사명*<input class="mt-1 w-48 rounded border border-[var(--color-border)] px-3 py-2 text-sm text-[var(--color-fg)]"></label>
+        <label class="flex flex-col text-xs text-[var(--color-muted)]">사업자 구분*<select class="mt-1 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-fg)]"><option>선택 안 함</option><option>휴노</option><option>휴노INC</option></select></label>
+        <label class="flex flex-col text-xs text-[var(--color-muted)]">업종<input class="mt-1 w-40 rounded border border-[var(--color-border)] px-3 py-2 text-sm text-[var(--color-fg)]"></label>
+        <button type="button" class="rounded bg-[var(--color-primary)] px-4 py-2 text-sm text-white">고객사 추가</button>
+        <div class="w-full text-xs"><span class="text-[var(--color-muted)]">담당 PM* (복수 선택, 최소 1명)</span>
+          <div class="mt-1 grid grid-cols-5 gap-x-4 gap-y-2">${["김하늘", "박서연", "이도윤"].map((n) => `<label class="flex items-center gap-1.5 text-sm text-[var(--color-fg)]"><input type="checkbox"> ${n}</label>`).join("")}</div>
+        </div>
+      </form>` : ""}
+      <div id="client-grid">${clientCards()}</div>
+      ${isAdmin ? `
+      <section class="mt-10">
+        <h2 class="mb-2 text-base font-semibold">숨김 처리된 고객사</h2>
+        <p class="mb-3 text-xs text-[var(--color-muted)]">삭제(숨김)된 고객사입니다. 목록·전사 집계에서 제외되며, 데이터는 보존됩니다. 복원하면 다시 표시됩니다. 삭제 시 연관 데이터까지 완전히 제거되며 되돌릴 수 없습니다.</p>
+        <table class="w-full border-collapse text-sm">
+          <thead><tr class="border-b border-[var(--color-border)] text-left text-[var(--color-muted)]"><th class="py-2">고객사</th><th>상태</th><th>복원</th><th>삭제</th></tr></thead>
+          <tbody>${ARCHIVED.map((c) => `<tr class="border-b border-[var(--color-border)] transition-colors hover:bg-white"><td class="py-2">${c.name}</td><td>${c.status}</td><td><button type="button" class="text-[var(--color-primary)]">복원</button></td><td><button type="button" class="text-[var(--color-danger)]">완전 삭제</button></td></tr>`).join("")}</tbody>
+        </table>
+      </section>` : ""}`;
+  }
+
+  // ---------- 고객사 상세 (clients/[id]/page.tsx) ----------
+  function viewClientDetail() {
+    const c = byId(S.clientId);
+    const perf = c.perf, contract = c.contract;
+    const sec = "mb-8 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5";
+    const h2 = (t) => `<h2 class="mb-3 text-sm font-semibold text-[var(--color-fg)]">${t}</h2>`;
+    const proj = c.span === "m" ? ["2026-04-01", "2027-03-31"] : ["2026-01-01", "2026-12-31"];
+    return `
+      <div class="mb-4 flex items-center justify-between">
+        <h1 class="flex items-center gap-1.5 text-xl font-semibold">${c.name}${spanBadge(c.span)}</h1>
+        <div class="flex items-center gap-2">
+          <a href="#" data-act="settings:${c.id}" class="rounded border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-primary)]">프로젝트 상세 설정</a>
+          <a href="#" data-act="noop" class="rounded border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-primary)]">CSV 내보내기</a>
+        </div>
+      </div>
+      ${tabs("detailTab", [["perf", "성과"], ["contract", "계약 관리"], ["history", "운영 히스토리"]], S.detailTab)}
+      ${S.detailTab === "contract" ? `<p class="rounded-[14px] border border-dashed border-[var(--color-border)] p-8 text-center text-[var(--color-muted)]">준비 중입니다.</p>`
+        : S.detailTab === "history" ? clientHistory(c) : `
+      ${c.memos.length ? `<section class="mb-6 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-hover)] p-5">
+        <h2 class="mb-3 text-sm font-semibold text-[var(--color-fg)]">📝 특이사항 메모</h2>
+        <ul class="flex flex-col gap-2">${c.memos.map((m) => `<li class="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] p-3"><p class="whitespace-pre-wrap text-sm text-[var(--color-fg)]">${m.content}</p><p class="mt-1 text-xs text-[var(--color-muted)]">${m.author} · ${m.at}</p></li>`).join("")}</ul>
+      </section>` : ""}
+      ${periodFilter(true)}
+      <section class="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        ${kpi("수익률", "준비중")}${kpi("달성률", formatPercent(c.rate))}${kpi("청구율", formatPercent(c.billing / perf))}${kpi("수금률", formatPercent(c.deposit / c.billing))}
+      </section>
+      <section class="${sec}">
+        <h2 class="mb-3 text-sm font-semibold text-[var(--color-fg)]">프로젝트별 요약 <span class="font-normal text-[var(--color-muted)]">(프로젝트 기준 · 계약기간)</span></h2>
+        <div class="overflow-x-auto"><table class="w-full border-collapse text-sm">
+          <thead><tr class="border-b border-[var(--color-border)] text-left text-[var(--color-muted)]"><th class="py-2 pr-3">프로젝트</th><th class="px-2 whitespace-nowrap">계약기간</th><th class="px-2 text-right">전체 달성률</th><th class="px-2 text-right">실적</th><th class="px-2 text-right">청구</th><th class="px-2 text-right">입금</th><th class="px-2 text-right">지출</th><th class="px-2 text-right">계약금</th></tr></thead>
+          <tbody><tr class="border-b border-[var(--color-border)]"><td class="py-2 pr-3 whitespace-nowrap">${c.name} ${c.span === "m" ? "2026-2027" : "2026"}</td><td class="px-2 whitespace-nowrap text-[var(--color-muted)]">${proj[0]} ~ ${proj[1]}</td><td class="px-2 text-right whitespace-nowrap">${formatPercent(c.rate)}</td><td class="px-2 text-right whitespace-nowrap">${formatWon(perf)}</td><td class="px-2 text-right whitespace-nowrap">${formatWon(c.billing)}</td><td class="px-2 text-right whitespace-nowrap">${formatWon(c.deposit)}</td><td class="px-2 text-right whitespace-nowrap">${formatWon(c.expense)}</td><td class="px-2 text-right whitespace-nowrap">${formatWon(contract)}</td></tr></tbody>
+        </table></div>
+      </section>
+      <section class="${sec}">${h2("수익 흐름")}${funnel([
+        { label: "계약금", amount: contract, rate: null },
+        { label: "실적", amount: perf, rate: formatPercent(c.rate) },
+        { label: "청구", amount: c.billing, rate: formatPercent(c.billing / perf) },
+        { label: "입금", amount: c.deposit, rate: formatPercent(c.deposit / c.billing) },
+      ])}</section>
+      <section class="${sec}">
+        <div class="mb-3 flex items-center justify-between"><h2 class="text-sm font-semibold text-[var(--color-fg)]">과업별 월 실적 (계약 기간)</h2>${toggleSwitch(false, "금액")}</div>
+        <div class="overflow-x-auto"><table class="w-full border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-[var(--color-border)] text-[var(--color-muted)]"><th rowspan="2" class="py-2 pr-3 text-left align-bottom">과업</th><th colspan="12" class="px-2 text-center font-semibold">2026</th><th rowspan="2" class="px-2 text-right align-bottom">합계</th><th rowspan="2" class="pl-2 text-right align-bottom">진행률</th></tr>
+            <tr class="border-b border-[var(--color-border)] text-[var(--color-muted)]">${W.map((_, i) => `<th class="px-2 text-right font-normal">${i + 1}월</th>`).join("")}</tr>
+          </thead>
+          <tbody>${TASKS.map((t) => { const vals = c.months.map((m) => Math.round(m.performance * t.share)); const sum = vals.reduce((a, b) => a + b, 0); return `<tr class="border-b border-[var(--color-border)]"><td class="py-2 pr-3 whitespace-nowrap">${t.name}</td>${vals.map((v) => `<td class="px-2 text-right whitespace-nowrap">${v ? num(v) : "—"}</td>`).join("")}<td class="px-2 text-right whitespace-nowrap">${num(sum)}</td><td class="pl-2 text-right">${formatPercent(sum / (contract * t.share))}</td></tr>`; }).join("")}</tbody>
+        </table></div>
+      </section>
+      <section class="${sec}">${h2("프로젝트 누적")}${cumulativeTable(c)}</section>
+      <section class="rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">${h2("월별 실적·청구·입금 (2026)")}
+        <table class="w-full border-collapse text-sm">
+          <thead><tr class="border-b border-[var(--color-border)] text-left text-[var(--color-muted)]"><th class="py-2">월</th><th>실적</th><th>청구</th><th>입금</th><th>지출</th><th>미수금</th></tr></thead>
+          <tbody>${c.months.map((m) => `<tr class="border-b border-[var(--color-border)]"><td class="py-2">${m.month}월</td><td>${formatWon(m.performance)}</td><td>${formatWon(m.billing)}</td><td>${formatWon(m.deposit)}</td><td>${formatWon(m.expense)}</td><td class="${m.unpaid > 0 ? "font-semibold text-[var(--color-danger)]" : "text-[var(--color-muted)]"}">${m.unpaid > 0 ? formatWon(m.unpaid) : "—"}</td></tr>`).join("")}</tbody>
+        </table>
+      </section>`}
+      <p class="mt-4"><a href="#" data-act="nav:clients" class="text-sm text-[var(--color-primary)]">← 고객사 관리</a></p>`;
+  }
+
+  // 고객사 상세 > 운영 히스토리: 주간 공유 히스토리 중 이 고객사 기록만, 읽기 전용(HistoryTable의 고객사 1곳 보기 형식)
+  function clientHistory(c) {
+    const thCls = "px-3 py-3 text-center text-sm font-bold text-[var(--color-muted)]";
+    const thTxtCls = "px-3 py-3 text-left text-sm font-bold text-[var(--color-muted)]";
+    const tdCls = "px-3 py-3 text-center align-middle break-words";
+    const txtCls = "px-3 py-3 text-left align-middle break-words whitespace-pre-line leading-relaxed";
+    const list = clientHistoryRows(c);
+    const PAGE = 10;
+    const totalPages = Math.max(1, Math.ceil(list.length / PAGE));
+    const page = Math.min(Math.max(1, S.histPage), totalPages);
+    const pageRows = list.slice((page - 1) * PAGE, page * PAGE);
+    // 현재 페이지의 행을 월별 섹션으로 묶는다(히스토리 화면과 같은 섹션 형식)
+    const sections = [];
+    pageRows.forEach((r) => { const last = sections[sections.length - 1]; if (last && last.title === r.month) last.rows.push(r); else sections.push({ title: r.month, rows: [r] }); });
+    return `
+      <div class="flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 text-sm text-[var(--color-muted)]">
+          <div class="flex flex-wrap gap-x-5 gap-y-1"><span><b class="text-[var(--color-fg)]">${c.name}</b> · 전체 기간</span><span>주간공유 <b class="text-[var(--color-fg)]">${list.length}</b>건</span></div>
+          <span class="text-xs">읽기 전용 · 작성·수정은 운영 관리 &gt; 주간 공유에서 할 수 있어요</span>
+        </div>
+        ${list.length === 0 ? `<p class="rounded-[14px] border border-dashed border-[var(--color-border)] p-8 text-center text-[var(--color-muted)]">조건에 맞는 주간공유가 없어요.</p>` : `
+        ${sections.map((sec) => `
+        <section class="overflow-hidden rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]">
+          <div class="border-b border-[var(--color-border)] px-5 py-3"><h2 class="text-base font-semibold">${sec.title}</h2></div>
+          <div class="overflow-x-auto"><table class="w-full min-w-[980px] table-fixed text-sm">
+            <colgroup>${[10, 28, 28, 18, 16].map((w) => `<col style="width:${w}%">`).join("")}</colgroup>
+            <thead><tr class="border-b border-[var(--color-border)]"><th class="${thCls}">주차</th><th class="${thTxtCls}">이번주</th><th class="${thTxtCls}">다음주</th><th class="${thTxtCls}">비고</th><th class="${thCls}">작성</th></tr></thead>
+            <tbody>${sec.rows.map((r) => `<tr class="border-b border-[var(--color-border)]">
+              <td class="${tdCls}"><b class="block font-semibold">${r.wk}</b><span class="text-xs text-[var(--color-muted)]">${r.range}</span></td>
+              ${r.a === null ? `<td class="${txtCls}"><span class="text-[var(--color-muted)]">특이사항 없음</span></td><td class="${txtCls}">—</td><td class="${txtCls}">—</td>`
+                : `<td class="${txtCls}">${r.a}</td><td class="${txtCls}">${r.b}</td><td class="${txtCls}">${r.note}</td>`}
+              <td class="${tdCls}"><div class="flex flex-col gap-0.5 text-xs leading-snug text-[var(--color-muted)]"><span class="text-sm font-medium text-[var(--color-fg)]">${r.pm}</span><span>${r.stamp}</span></div></td>
+            </tr>`).join("")}</tbody>
+          </table></div>
+        </section>`).join("")}
+        ${totalPages > 1 ? `<div class="flex items-center justify-center gap-3 text-sm">
+          <button type="button" data-act="histPage:${page - 1}" ${page <= 1 ? "disabled" : ""} class="rounded border border-[var(--color-border)] px-3 py-1 disabled:opacity-40">이전</button>
+          <span class="text-[var(--color-muted)]">${page} / ${totalPages}</span>
+          <button type="button" data-act="histPage:${page + 1}" ${page >= totalPages ? "disabled" : ""} class="rounded border border-[var(--color-border)] px-3 py-1 disabled:opacity-40">다음</button>
+        </div>` : ""}`}
+      </div>`;
+  }
+
+  // 이 고객사의 주간 공유 기록: 11월(주간 공유 히스토리와 같은 데이터) + 그 이전 주차 예시 기록, 최신순
+  function clientHistoryRows(c) {
+    const recent = HIST.filter((r) => r.client === c.name).map((r) => ({ ...r, month: "2026년 11월" }));
+    const have = new Set(recent.map((r) => r.range));
+    const A = ["정기 상담 진행 및 이용 현황 점검", "담당자 미팅, 다음 달 일정 협의", "프로그램 운영 결과 공유", "월간 보고서 전달", "홍보물 배포 및 신청자 안내"];
+    const B = ["이용률 점검 후 재안내", "다음 프로그램 강사 섭외", "보고서 피드백 반영", "추가 일정 확정", "만족도 조사 결과 정리"];
+    const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+    const days = ["일", "월", "화", "수", "목", "금", "토"];
+    const out = [];
+    const start = new Date(2026, 10, 15); // 11/15 주부터 과거로
+    for (let i = 0; i < 16; i++) {
+      const s = new Date(start); s.setDate(start.getDate() - 7 * i);
+      const end = new Date(s); end.setDate(s.getDate() + 6);
+      const mid = new Date(s); mid.setDate(s.getDate() + 3);
+      const range = `${md(s)}–${md(end)}`;
+      if (have.has(range)) continue;
+      const fri = new Date(s); fri.setDate(s.getDate() + 5);
+      const k = (i + c.id.charCodeAt(1)) % 5;
+      out.push({
+        pm: c.pm, client: c.name, wk: `${mid.getMonth() + 1}월 ${Math.floor((mid.getDate() - 1) / 7) + 1}주차`, range,
+        a: k === 4 ? null : A[k], b: B[k], note: "—", stamp: `${md(fri)}(${days[fri.getDay()]}) 17:0${k}`,
+        month: `${mid.getFullYear()}년 ${mid.getMonth() + 1}월`,
+      });
+    }
+    return recent.concat(out);
+  }
+
+  // ---------- 고객사 상세 설정 (settings/clients/[id] — 변경 없음) ----------
+  function viewClientSettings() {
+    const c = byId(S.settingsId);
+    const labelCls = "flex flex-col text-xs text-[var(--color-muted)]";
+    const inputCls = "mt-1 rounded border border-[var(--color-border)] px-3 py-2 text-sm";
+    const btnBase = "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium shadow-sm transition-colors";
+    const greenBtnCls = `${btnBase} bg-[#57C15E] text-white hover:bg-[#4AAD51]`;
+    const pinkBtnCls = `${btnBase} bg-[#F2ACB0] text-[#A23B40] hover:bg-[#EC9A9F]`;
+    const cardCls = "mb-3 flex flex-wrap items-end gap-4 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5";
+    const CYCLES = ["월", "분기", "중간", "최종"];
+    const CATS = ["전문가 상담", "프로그램(강의형)", "프로그램(체험형)", "프로그램(1:1코칭)", "심리진단", "긴급심리지원", "홍보 관리", "운영 관리", "기타"];
+    const PMS = ["김하늘", "박서연", "이도윤"];
+    const canManagePms = isAdmin;
+    const checkIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+    const trashIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/></svg>`;
+    const gripIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.6"/><circle cx="15" cy="5" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="19" r="1.6"/><circle cx="15" cy="19" r="1.6"/></svg>`;
+    const closeIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
+    const checks = (name, values) => `<div class="mt-1 flex flex-wrap gap-x-3 gap-y-1">${CYCLES.map((v) => `<label class="flex items-center gap-1 text-sm text-[var(--color-fg)]"><input type="checkbox" ${values.includes(v) ? "checked" : ""}> ${v}</label>`).join("")}</div>`;
+    const pmChecks = (sel) => `<div class="mt-2 grid grid-cols-5 gap-x-4 gap-y-2">${PMS.map((n) => `<label class="flex items-center gap-1.5 text-sm text-[var(--color-fg)]"><input type="checkbox" ${sel.includes(n) ? "checked" : ""}> ${n}</label>`).join("")}</div>`;
+
+    const cur = c.span === "m" ? { label: "2026~2027", start: "2026-04-01", end: "2027-03-31" } : { label: "2026", start: "2026-01-01", end: "2026-12-31" };
+    const projects = [{ key: "p0", ...cur, status: c.status, bill: c.bill, report: c.report, tasks: TASKS }];
+    if (c.id === "c1") projects.push({ key: "p1", label: "2025", start: "2025-01-01", end: "2025-12-31", status: "계약만료", bill: ["월"], report: ["분기"], tasks: TASKS.slice(0, 2) });
+
+    const taskRows = (p) => p.tasks.map((tk) => {
+      const count = Math.round((c.contract * tk.share) / tk.price);
+      return `
+        <div class="${cardCls}">
+          <button type="button" aria-label="과업 순서 이동" title="드래그하여 순서 변경" class="flex shrink-0 cursor-grab items-center self-center text-[var(--color-muted)]">${gripIcon}</button>
+          <div class="${labelCls} w-full">과업명(분류 선택)
+            <div class="mt-1 flex flex-wrap gap-x-4 gap-y-2">${CATS.map((cat) => `<label class="flex items-center gap-1.5 whitespace-nowrap text-sm"><input type="checkbox" ${cat === tk.name ? "checked" : ""}> ${cat}</label>`).join("")}</div>
+          </div>
+          <label class="${labelCls}">단가(원)<input inputmode="numeric" value="${tk.price.toLocaleString("ko-KR")}" class="${inputCls} w-40 text-right"></label>
+          <label class="${labelCls}">횟수<input inputmode="numeric" value="${count}" class="${inputCls} w-28 text-right"></label>
+          <label class="${labelCls}">계약금(자동·수정가능)<input inputmode="numeric" value="${(count * tk.price).toLocaleString("ko-KR")}" class="${inputCls} w-44 text-right"></label>
+          <label class="flex items-center gap-2 self-end pb-2 text-sm font-medium text-[#991B1B]"><input type="checkbox"> 면세</label>
+          <button type="button" aria-label="과업 제거" title="과업 제거" class="inline-flex shrink-0 items-center justify-center self-end rounded-md p-2 text-[var(--color-muted)] hover:bg-[#F2ACB0] hover:text-[#A23B40]">${closeIcon}</button>
+        </div>`;
+    }).join("");
+
+    const projectCard = (p, i) => {
+      const expanded = S.projOpen[p.key] ?? i === 0;
+      const open = !!S.cycleOpen[p.key];
+      return `
+      <section class="mb-4 rounded-[14px] border border-[var(--color-border)] p-4">
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <button type="button" data-act="projToggle:${p.key}" class="flex items-center gap-2 text-left" aria-expanded="${expanded}">
+            <span class="text-[var(--color-muted)]">${expanded ? "▾" : "▸"}</span>
+            <h3 class="text-base font-semibold text-[var(--color-fg)]">프로젝트 - ${p.label}</h3>
+          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" class="${greenBtnCls}">${checkIcon}프로젝트 저장</button>
+            <button type="button" class="${pinkBtnCls}">${trashIcon}프로젝트 삭제</button>
+          </div>
+        </div>
+        <div class="${expanded ? "" : "hidden"}">
+          <div class="flex flex-col gap-3">
+            <div class="flex flex-wrap items-end gap-3">
+              <label class="${labelCls}">상태<select class="${inputCls} w-28 bg-[var(--color-surface)] text-[var(--color-fg)]"><option ${p.status === "진행중" ? "selected" : ""}>진행중</option><option ${p.status === "계약만료" ? "selected" : ""}>계약만료</option></select></label>
+              <label class="${labelCls}">계약 시작<input type="date" value="${p.start}" class="${inputCls}"></label>
+              <label class="${labelCls}">계약 종료<input type="date" value="${p.end}" class="${inputCls}"></label>
+            </div>
+            <button type="button" data-act="cycleToggle:${p.key}" class="flex items-center gap-1.5 self-start text-sm font-medium text-[var(--color-fg)]" aria-expanded="${open}">
+              <span class="text-[var(--color-muted)]">${open ? "▾" : "▸"}</span>청구·보고 주기 / 실적 계약 / 담당 PM
+            </button>
+            <div class="${open ? "flex flex-wrap items-end gap-6" : "hidden"}">
+              <div class="${labelCls}"><span>청구 주기 (복수 선택)</span>${checks("bill", p.bill)}</div>
+              <div class="${labelCls}"><span>보고 주기 (복수 선택)</span>${checks("report", p.report)}</div>
+              <label class="flex items-center gap-1.5 self-end pb-2 text-sm text-[var(--color-fg)]"><input type="checkbox"> 실적 계약</label>
+            </div>
+            ${canManagePms ? `<div class="${open ? "" : "hidden"}"><span class="text-sm font-medium text-[var(--color-fg)]">담당 PM (복수 선택)</span>${pmChecks([c.pm])}</div>` : ""}
+          </div>
+          <div class="mt-4">
+            ${taskRows(p)}
+            <button type="button" class="shrink-0 whitespace-nowrap rounded bg-[var(--color-primary)] px-4 py-2 text-sm text-white">과업 추가</button>
+          </div>
+        </div>
+      </section>`;
+    };
+
+    return `
+      <div class="mb-4 flex items-center gap-3"><h1 class="text-xl font-semibold">${c.name} — 프로젝트 설정</h1>${manualBtn}</div>
+      <form onsubmit="return false" class="mb-6 flex flex-wrap items-end gap-3 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <label class="${labelCls}">고객사명<input value="${c.name}" class="${inputCls} w-48"></label>
+        <label class="${labelCls}">상태<select class="${inputCls} w-32 bg-[var(--color-surface)] text-[var(--color-fg)]"><option ${c.status === "진행중" ? "selected" : ""}>진행중</option><option ${c.status === "계약만료" ? "selected" : ""}>계약만료</option></select></label>
+        <label class="${labelCls}">사업자 구분<select class="${inputCls} bg-[var(--color-surface)] text-[var(--color-fg)]"><option>선택 안 함</option><option ${c.businessType === "휴노" ? "selected" : ""}>휴노</option><option ${c.businessType === "휴노INC" ? "selected" : ""}>휴노INC</option></select></label>
+        <label class="${labelCls}">업종<input value="${c.industry}" class="${inputCls} w-40"></label>
+        <button type="button" class="rounded bg-[var(--color-primary)] px-4 py-2 text-sm text-white">저장</button>
+      </form>
+
+      <section class="mb-6">
+        <h2 class="mb-2 text-base font-semibold">특이사항 메모</h2>
+        <form onsubmit="return false" class="mb-3 rounded-[14px] border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+          <textarea rows="3" placeholder="특이사항을 기재해주세요." class="w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"></textarea>
+          <div class="mt-2 flex items-center justify-end gap-2"><button type="button" class="rounded bg-[var(--color-primary)] px-4 py-2 text-sm text-white">메모 추가</button></div>
+        </form>
+        ${c.memos.length ? `<ul class="flex flex-col gap-2">${c.memos.map((m) => `
+          <li class="rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+            <p class="whitespace-pre-wrap text-sm text-[var(--color-fg)]">${m.content}</p>
+            <div class="mt-2 flex items-center justify-between gap-2 text-xs text-[var(--color-muted)]"><span>${m.author} · ${m.at}</span>
+              <div class="flex items-center gap-3"><button type="button" class="hover:text-[var(--color-primary)]">✏️ 수정</button><button type="button" class="hover:text-[var(--color-danger)]">🗑️ 삭제</button></div></div>
+          </li>`).join("")}</ul>` : `<p class="text-sm text-[var(--color-muted)]">등록된 메모가 없습니다.</p>`}
+      </section>
+
+      <h2 class="mb-2 text-base font-semibold">프로젝트</h2>
+      <form onsubmit="return false" class="mb-4 flex flex-wrap items-end gap-3 rounded-[14px] border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <label class="${labelCls}">계약 시작<input type="date" class="${inputCls}"></label>
+        <label class="${labelCls}">계약 종료<input type="date" class="${inputCls}"></label>
+        <div class="${labelCls}"><span>청구 주기 (복수 선택)</span>${checks("nbill", [])}</div>
+        <div class="${labelCls}"><span>보고 주기 (복수 선택)</span>${checks("nreport", [])}</div>
+        <label class="flex items-center gap-1.5 self-end pb-2 text-sm text-[var(--color-fg)]"><input type="checkbox"> 실적 계약</label>
+        <button type="button" class="rounded bg-[var(--color-primary)] px-4 py-2 text-sm text-white">프로젝트 추가</button>
+        ${canManagePms ? `<div class="w-full text-xs text-[var(--color-muted)]"><span>담당 PM (복수 선택)</span>${pmChecks([c.pm]).replace("mt-2", "mt-1")}</div>` : ""}
+      </form>
+      ${projects.map(projectCard).join("")}
+      <p class="mt-4"><a href="#" data-act="nav:clients" class="text-sm text-[var(--color-primary)]">← 고객사 관리</a></p>`;
+  }
+
+  // ---------- 운영 관리 > 주간 공유 (weekly-share, 파트현황 탭 제외) ----------
+  const FIELD = "flex shrink-0 flex-col items-center text-[15px] font-semibold text-[var(--color-fg)]";
+  const selectCls = "h-[38px] rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-fg)] outline-none focus:border-[var(--color-primary)]";
+  const stepBtn = "h-[38px] w-9 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] text-base text-[var(--color-muted)] hover:text-[var(--color-fg)] disabled:cursor-default disabled:opacity-40";
+  const ymControls = (y, m, act) => `
+    <div class="${FIELD}">연도<div class="mt-1.5 flex items-center gap-1.5"><button type="button" aria-label="이전 연도" data-act="${act}:y-1" class="${stepBtn}">‹</button><div class="relative"><input value="${y}" class="w-28 pl-3 pr-7 ${selectCls}"><span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-normal text-[var(--color-muted)]">년</span></div><button type="button" aria-label="다음 연도" data-act="${act}:y+1" class="${stepBtn}" ${y >= 2026 ? "disabled" : ""}>›</button></div></div>
+    <div class="${FIELD}">월<div class="mt-1.5 flex items-center gap-1.5"><button type="button" aria-label="이전 달" data-act="${act}:m-1" class="${stepBtn}">‹</button><div class="relative"><input value="${m}" class="w-28 pl-3 pr-7 ${selectCls}"><span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-normal text-[var(--color-muted)]">월</span></div><button type="button" aria-label="다음 달" data-act="${act}:m+1" class="${stepBtn}" ${y >= 2026 && m >= 12 ? "disabled" : ""}>›</button></div></div>`;
+
+  function viewWeekly() {
+    const head = `<div class="mb-4 flex flex-wrap items-center gap-3"><h1 class="text-xl font-semibold">주간 공유</h1></div>${tabs("weeklyTab", [["batch", "일지작성"], ["history", "히스토리"]], S.weeklyTab)}`;
+    return head + (S.weeklyTab === "history" ? weeklyHistory() : weeklyBatch());
+  }
+  function weeklyBatch() {
+    const weeks = [["◐", "1주차", "11/29–12/5", false], ["○", "2주차", "12/6–12/12", true], ["○", "3주차", "12/13–12/19", true], ["○", "4주차", "12/20–12/26", true], ["○", "5주차", "12/27–1/2", true]];
+    const inputCls = "w-full rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm leading-relaxed outline-none focus:border-[var(--color-primary)] disabled:bg-[var(--color-bg)] disabled:text-[var(--color-muted)]";
+    const ghostBtn = "rounded px-2 py-1 text-sm font-medium text-[var(--color-primary)] hover:bg-[var(--color-hover)]";
+    const clients = isAdmin ? [] : mine.filter((c) => c.status === "진행중");
+    const submitted = { c1: "김하늘 · 11/30(월) 10:12" };
+    const fields = [["이번주", "이번 주에 진행한 일"], ["다음주", "다음 주 계획"], ["비고", "이슈, 요청사항"]];
+    const pill = (on) => `<span class="rounded-full px-2.5 py-0.5 font-medium ${on ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}">${on ? "제출됨" : "미작성"}</span>`;
+    const written = clients.filter((c) => submitted[c.id]).length;
+    return `
+      <div class="mb-4 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <div class="flex flex-wrap items-end gap-4">
+          ${ymControls(2026, 12, "noop")}
+          <label class="${FIELD}">주차<select class="mt-1.5 w-60 ${selectCls}">${weeks.map(([mk, l, r, fut]) => `<option ${fut ? "disabled" : ""}>${fut ? "○" : mk} ${l}  ${r}</option>`).join("")}</select></label>
+        </div>
+      </div>
+      <div class="flex flex-col gap-4 pb-24">
+        ${clients.length ? `<div class="flex justify-end"><button type="button" class="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-medium">지난주 계획 전부 가져오기</button></div>` : `
+        <p class="rounded-[14px] border border-dashed border-[var(--color-border)] p-8 text-center text-[var(--color-muted)]">담당 고객사가 없습니다. 아래 기타 업무만 작성할 수 있어요.</p>`}
+        ${clients.map((c) => `
+          <section class="rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] px-5 py-3">
+              <h3 class="text-base font-semibold"><a href="#" data-act="perfFor:${c.id}" title="실적 입력에서 보기" class="hover:text-[var(--color-primary)] hover:underline">${c.name} <span class="text-[var(--color-muted)]">›</span></a></h3>
+              <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--color-muted)]">${pill(!!submitted[c.id])}${submitted[c.id] ? `<span>${submitted[c.id]}</span>` : ""}</div>
+            </div>
+            <div class="flex flex-col gap-3 px-5 py-4">
+              <div class="grid gap-3 md:grid-cols-[1fr_1fr_0.8fr]">
+                ${fields.map(([l, ph], i) => `<div class="flex flex-col gap-2"><label class="flex flex-col gap-1 text-sm font-semibold">${l}<textarea placeholder="${ph}" class="${inputCls} min-h-[104px] resize-y font-normal">${submitted[c.id] && i === 0 ? "개인상담 6건 진행, 12월 특강 주제 협의" : submitted[c.id] && i === 1 ? "특강 강사 확정 및 사내 공지 요청" : ""}</textarea></label>
+                  ${i === 0 ? `<label class="inline-flex select-none items-center gap-2 text-sm text-[var(--color-muted)]"><input type="checkbox"> 이번 주 특이사항 없음</label>` : ""}</div>`).join("")}
+              </div>
+              <div class="flex flex-wrap items-center gap-1"><button type="button" class="${ghostBtn}">지난주 계획 가져오기</button></div>
+            </div>
+          </section>`).join("")}
+        <section class="rounded-[14px] border border-dashed border-[var(--color-border)] bg-[var(--color-surface)]">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] px-5 py-3"><h3 class="text-base font-semibold">기타 업무</h3><div class="flex items-center gap-2 text-xs text-[var(--color-muted)]">${pill(false)}</div></div>
+          <div class="flex flex-col gap-3 px-5 py-4">
+            <div class="flex flex-wrap items-center gap-1.5"><span class="mr-1 text-sm font-semibold text-[var(--color-muted)]">구분</span>${["TF", "타 고객사 지원", "내부 업무", "교육·행사", "기타"].map((t) => `<button type="button" class="h-8 rounded-full border border-[var(--color-border)] px-3 text-sm text-[var(--color-muted)]">${t}</button>`).join("")}</div>
+            <div class="grid gap-3 md:grid-cols-[1fr_1fr_0.8fr]">${[["이번주", "예: 사내 매뉴얼 개정 TF 회의 참석"], ["다음주", "다음 주 계획"], ["비고", "공유할 내용"]].map(([l, ph]) => `<label class="flex flex-col gap-1 text-sm font-semibold">${l}<textarea placeholder="${ph}" class="${inputCls} min-h-[104px] resize-y font-normal"></textarea></label>`).join("")}</div>
+          </div>
+        </section>
+        <div class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 shadow-[0_-4px_16px_rgba(20,24,40,0.08)]">
+          <div class="flex items-center gap-3 text-sm text-[var(--color-muted)]">
+            ${clients.length ? `<div class="h-1.5 w-36 overflow-hidden rounded-full bg-[var(--color-bg)]"><div class="h-full rounded-full bg-[var(--color-primary)]" style="width:${Math.round((written / clients.length) * 100)}%"></div></div>
+            <span>고객사 ${clients.length}곳 중 <b class="text-[var(--color-fg)]">${written}곳</b> 작성 · 빈 고객사는 저장되지 않아요</span>` : `<span>기타 업무 미작성</span>`}
+          </div>
+          <button type="button" class="rounded bg-[var(--color-primary)] px-5 py-2 text-sm font-medium text-white">제출</button>
+        </div>
+      </div>`;
+  }
+  function weeklyHistory() {
+    const thCls = "px-3 py-3 text-center text-sm font-bold text-[var(--color-muted)]";
+    const thTxtCls = "px-3 py-3 text-left text-sm font-bold text-[var(--color-muted)]";
+    const tdCls = "px-3 py-3 text-center align-middle break-words";
+    const txtCls = "px-3 py-3 text-left align-middle break-words whitespace-pre-line leading-relaxed";
+    const rows = HIST;
+    const list = isAdmin ? rows : rows.filter((r) => r.pm === "김하늘");
+    const grouped = isAdmin;
+    const widths = grouped ? [9, 13, 9, 22, 22, 14, 11] : [14, 10, 25, 25, 14, 12];
+    let lastPart = null, lastPm = null, lastGroup = "";
+    const body = list.map((r) => {
+      let html = "";
+      const showPart = grouped && r.part !== lastPart;
+      if (showPart) { lastPart = r.part; lastPm = null; html += `<tr class="bg-[var(--color-bg)]"><td colspan="${widths.length}" class="px-3 py-2 text-sm font-bold">${r.part}</td></tr>`; }
+      const showPm = grouped && r.pm !== lastPm; if (showPm) lastPm = r.pm;
+      const group = `${r.pm}/${r.client || "other"}`; const showGroup = group !== lastGroup; lastGroup = group;
+      const content = r.a === null
+        ? `<td class="${txtCls}"><span class="text-[var(--color-muted)]">특이사항 없음</span></td><td class="${txtCls}">—</td><td class="${txtCls}">—</td>`
+        : `<td class="${txtCls}">${r.a}</td><td class="${txtCls}">${r.b}</td><td class="${txtCls}">${r.note}</td>`;
+      html += `<tr class="border-b border-[var(--color-border)]">
+        ${grouped ? `<td class="${tdCls} font-bold">${showPm ? r.pm : ""}</td>` : ""}
+        <td class="${tdCls} font-semibold">${showGroup ? (r.client || `<span class="rounded bg-[var(--color-hover)] px-2 py-0.5 text-xs font-semibold text-[var(--color-primary)]">기타 업무</span>`) : ""}</td>
+        <td class="${tdCls}"><b class="block font-semibold">${r.wk}</b><span class="text-xs text-[var(--color-muted)]">${r.range}</span>${r.other ? `<div class="mt-1 flex flex-wrap justify-center gap-1">${r.other.map((t) => `<span class="rounded bg-[var(--color-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--color-muted)]">${t}</span>`).join("")}</div>` : ""}</td>
+        ${content}
+        <td class="${tdCls}"><div class="flex flex-col gap-0.5 text-xs leading-snug text-[var(--color-muted)]"><span class="text-sm font-medium text-[var(--color-fg)]">${r.pm}</span><span>${r.stamp}</span></div>${r.pm === "김하늘" && !isAdmin ? `<button type="button" class="mt-1 text-sm font-medium text-[var(--color-primary)]">수정</button>` : ""}</td>
+      </tr>`;
+      return html;
+    }).join("");
+    const shares = list.filter((r) => r.client).length, others = list.length - shares;
+    return `
+      <div class="flex flex-col gap-4">
+        <div class="rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+          <div class="flex flex-wrap items-end gap-4">
+            ${isAdmin ? `<label class="${FIELD}">파트<select class="mt-1.5 w-32 ${selectCls}"><option>전체</option><option>1파트</option><option>2파트</option></select></label>
+            <label class="${FIELD}">담당자<select class="mt-1.5 w-36 ${selectCls}"><option>전체</option><option>김하늘</option><option>박서연</option><option>이도윤</option></select></label>` : ""}
+            <label class="${FIELD}">고객사<select class="mt-1.5 w-56 ${selectCls}"><option>전체</option><option>기타 업무</option>${mine.map((c) => `<option>${c.name}</option>`).join("")}</select></label>
+            <div class="${FIELD}">기간<div class="mt-1.5 inline-flex h-[38px] items-center gap-0.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-bg)] p-0.5">${["월별", "전체", "기간 설정"].map((l, i) => `<button type="button" class="h-8 rounded-[8px] px-3 text-sm font-medium ${i === 0 ? "bg-[var(--color-surface)] text-[var(--color-primary)] shadow-sm" : "text-[var(--color-muted)]"}">${l}</button>`).join("")}</div></div>
+            ${ymControls(2026, 11, "noop")}
+            <label class="min-w-[10rem] flex-1"><input type="search" aria-label="검색" placeholder="내용·고객사 검색" class="w-full ${selectCls}"></label>
+            <label class="flex h-[38px] select-none items-center gap-2 text-sm text-[var(--color-muted)]"><input type="checkbox"> 미작성 주차도 보기</label>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 text-sm text-[var(--color-muted)]">
+          <div class="flex flex-wrap gap-x-5 gap-y-1"><span><b class="text-[var(--color-fg)]">${isAdmin ? "전체" : "김하늘"}</b> · 2026년 11월</span><span>주간공유 <b class="text-[var(--color-fg)]">${shares}</b>건</span>${others ? `<span>기타 업무 <b class="text-[var(--color-fg)]">${others}</b>건</span>` : ""}</div>
+          <button type="button" class="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-medium text-[var(--color-fg)]">텍스트로 복사</button>
+        </div>
+        <section class="overflow-hidden rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]">
+          <div class="border-b border-[var(--color-border)] px-5 py-3"><h2 class="text-base font-semibold">2026년 11월</h2></div>
+          <div class="overflow-x-auto"><table class="w-full min-w-[980px] table-fixed text-sm">
+            <colgroup>${widths.map((w) => `<col style="width:${w}%">`).join("")}</colgroup>
+            <thead><tr class="border-b border-[var(--color-border)]">${grouped ? `<th class="${thCls}">PM</th>` : ""}<th class="${thCls}">고객사</th><th class="${thCls}">주차</th><th class="${thTxtCls}">이번주</th><th class="${thTxtCls}">다음주</th><th class="${thTxtCls}">비고</th><th class="${thCls}">작성</th></tr></thead>
+            <tbody>${body}</tbody>
+          </table></div>
+        </section>
+      </div>`;
+  }
+
+  // ---------- 운영 관리 > 실적 입력 (performance/page.tsx) ----------
+  function taskCounts(c, m) {
+    const mp = c.months[m - 1] ? c.months[m - 1].performance : 0;
+    const o = {};
+    TASKS.forEach((t) => { const k = `${c.id}-${m}-${t.id}`; o[t.id] = S.counts[k] !== undefined ? S.counts[k] : (mp ? String(Math.round((mp * t.share) / t.price)) : ""); });
+    return o;
+  }
+  function perfTotals(c) {
+    return TASKS.map((t) => {
+      let cnt = 0;
+      for (let m = 1; m <= 12; m++) cnt += Number(taskCounts(c, m)[t.id]) || 0;
+      const contractCount = Math.round((c.contract * t.share) / t.price);
+      return { cnt, amount: cnt * t.price, contractCount, contractAmount: contractCount * t.price };
+    });
+  }
+  function cumulativeTable(c) {
+    const tot = perfTotals(c);
+    const sumCols = (f) => tot.reduce((s, t) => s + t[f], 0);
+    return `
+      <table class="w-full border-collapse text-sm">
+        <thead><tr class="border-b border-[var(--color-border)] text-left text-[var(--color-muted)]"><th class="py-2">과업</th><th class="text-right">누적 횟수</th><th class="text-right">계약 횟수</th><th class="text-right">누적 금액</th><th class="text-right">계약금</th><th class="text-right">달성률</th></tr></thead>
+        <tbody>${TASKS.map((t, i) => `<tr class="border-b border-[var(--color-border)]"><td class="py-2">${t.name}</td><td class="text-right">${tot[i].cnt.toLocaleString("ko-KR")}</td><td class="text-right">${tot[i].contractCount.toLocaleString("ko-KR")}</td><td class="text-right">${tot[i].amount.toLocaleString("ko-KR")}</td><td class="text-right">${tot[i].contractAmount.toLocaleString("ko-KR")}</td><td class="text-right">${Math.round((tot[i].amount / tot[i].contractAmount) * 100)}%</td></tr>`).join("")}</tbody>
+        <tfoot><tr class="font-medium"><td class="py-2">합계</td><td class="text-right">${sumCols("cnt").toLocaleString("ko-KR")}</td><td class="text-right">—</td><td class="text-right">${sumCols("amount").toLocaleString("ko-KR")}</td><td class="text-right">${sumCols("contractAmount").toLocaleString("ko-KR")}</td><td class="text-right">—</td></tr></tfoot>
+      </table>`;
+  }
+  function viewPerf() {
+    const options = mine;
+    const c = S.perfClient ? byId(S.perfClient) : null;
+    const y = S.perfYear, m = S.perfMonth;
+    const filter = `
+      <div class="mb-6 flex flex-wrap items-end gap-4 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <label class="flex flex-col text-xs text-[var(--color-muted)]">고객사
+          <div class="relative mt-1 w-56">
+            <input data-act="combo" readonly value="${c ? c.name : ""}" placeholder="고객사명 검색" class="w-full cursor-pointer rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-center text-sm text-[var(--color-fg)]">
+            ${S.comboOpen ? `<ul class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg">${options.map((o) => `<li data-act="pick:${o.id}" class="cursor-pointer px-3 py-2 text-sm text-[var(--color-fg)] hover:bg-[var(--color-hover)]">${o.name}</li>`).join("")}</ul>` : ""}
+          </div>
+        </label>
+        <div class="flex flex-col text-xs text-[var(--color-muted)]">연도<div class="mt-1 flex items-center gap-1.5"><button type="button" aria-label="이전 연도" data-act="pym:y-1" class="${stepBtn}">‹</button><div class="relative"><input value="${y}" class="h-[38px] w-28 rounded-[10px] border border-[var(--color-border)] pl-3 pr-7 text-sm text-[var(--color-fg)]"><span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-[var(--color-muted)]">년</span></div><button type="button" aria-label="다음 연도" data-act="pym:y+1" class="${stepBtn}">›</button></div></div>
+        <div class="flex flex-col text-xs text-[var(--color-muted)]">월<div class="mt-1 flex items-center gap-1.5"><button type="button" aria-label="이전 달" data-act="pym:m-1" class="${stepBtn}">‹</button><div class="relative"><input value="${m}" class="h-[38px] w-28 rounded-[10px] border border-[var(--color-border)] pl-3 pr-7 text-sm text-[var(--color-fg)]"><span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-[var(--color-muted)]">월</span></div><button type="button" aria-label="다음 달" data-act="pym:m+1" class="${stepBtn}">›</button></div></div>
+      </div>`;
+    const head = `<div class="mb-4 flex items-center gap-3"><h1 class="text-xl font-semibold">실적 입력</h1>${manualBtn}</div>`;
+    if (!c) return head + filter + `<p class="text-[var(--color-muted)]">고객사를 조회하세요.</p>`;
+    const counts = y === 2026 ? taskCounts(c, m) : Object.fromEntries(TASKS.map((t) => [t.id, ""]));
+    return head + filter + `
+      <form onsubmit="return false">
+        <div class="mb-2 flex items-center justify-between"><h2 class="text-[18px] font-medium text-black">${y}년 ${m}월 실적</h2><button type="button" class="rounded bg-[var(--color-primary)] px-4 py-2 text-sm text-white">저장</button></div>
+        <table class="w-full border-collapse text-sm">
+          <thead><tr class="border-b border-[var(--color-border)] text-left text-[var(--color-muted)]"><th class="py-2">과업</th><th>단가</th><th>횟수</th><th>금액</th></tr></thead>
+          <tbody>${TASKS.map((t) => { const n = counts[t.id]; const amt = n !== "" ? Math.round(t.price * Number(n)) : ""; return `
+            <tr class="border-b border-[var(--color-border)] transition-colors hover:bg-white"><td class="py-2">${t.name}</td><td>${t.price.toLocaleString()}</td>
+              <td><input type="number" min="0" step="any" value="${n}" data-input="count:${t.id}" class="w-24 rounded border border-[var(--color-border)] px-2 py-1"></td>
+              <td><input type="text" id="amt-${t.id}" value="${amt === "" ? "" : amt.toLocaleString()}" ${n !== "" ? "disabled" : ""} class="w-32 rounded border border-[var(--color-border)] px-2 py-1 disabled:bg-[var(--color-border)] disabled:text-[var(--color-muted)]"></td></tr>`; }).join("")}</tbody>
+          <tfoot><tr class="font-medium"><td class="py-2" colspan="3">합계</td><td id="perf-total">${TASKS.reduce((s, t) => s + (counts[t.id] !== "" ? Math.round(t.price * Number(counts[t.id])) : 0), 0).toLocaleString()}</td></tr></tfoot>
+        </table>
+      </form>
+      <div class="mb-2 mt-10"><h2 class="text-[18px] font-medium text-black">프로젝트 누적</h2></div>
+      ${cumulativeTable(c)}`;
+  }
+
+  // ---------- 청구·입금 입력 (billing/page.tsx — 변경 없음) ----------
+  function viewBilling() {
+    const labelCls = "flex flex-col text-xs text-[var(--color-muted)]";
+    const inputCls = "mt-1 rounded border border-[var(--color-border)] px-3 py-2 text-sm";
+    const sel = "mt-1 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-fg)] outline-none focus:border-[var(--color-primary)]";
+    const thCls = "px-3 py-4 text-left text-sm font-bold text-[var(--color-muted)] whitespace-nowrap";
+    const td = "px-3 py-3 whitespace-nowrap";
+    const rows = mine.slice(0, 4).map((c, i) => ({ c, amount: Math.round(c.months[8].billing * 1.1), issue: `2026-09-${String(25 + i).padStart(2, "0")}`, paid: i % 2 === 0 ? `2026-10-${String(10 + i).padStart(2, "0")}` : "" }));
+    return `
+      <h1 class="mb-4 text-xl font-semibold">청구 입력</h1>
+      <form onsubmit="return false" class="mb-6 flex flex-wrap items-end gap-3 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <label class="${labelCls}">고객사<div class="mt-1 w-52"><input placeholder="고객사명 검색" class="w-full rounded border border-[var(--color-border)] px-3 py-2 text-sm"></div></label>
+        <label class="${labelCls}">청구금액(VAT 포함)<input inputmode="numeric" placeholder="0" class="${inputCls} w-40 text-right"></label>
+        <label class="${labelCls}">계산서 발행일자<input type="date" class="${inputCls} w-44"></label>
+        <label class="${labelCls}">비고<input type="text" placeholder="(선택)" class="${inputCls} w-56"></label>
+        <button type="button" class="rounded bg-[var(--color-primary)] px-4 py-2 text-sm text-white">저장</button>
+      </form>
+      <div class="mb-4 flex flex-wrap items-end gap-3 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <label class="${labelCls}">고객사<div class="mt-1 w-52"><input placeholder="고객사명 검색" class="w-full rounded border border-[var(--color-border)] px-3 py-2 text-sm"></div></label>
+        <label class="${labelCls}">발행일자(시작)<input type="month" class="${sel}"></label>
+        <label class="${labelCls}">발행일자(종료)<input type="month" class="${sel}"></label>
+        <label class="${labelCls}">입금상태<select class="${sel}"><option>전체</option><option>미입금</option><option>입금완료</option></select></label>
+      </div>
+      <div class="overflow-x-auto rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]">
+        <table class="w-full text-sm">
+          <thead><tr class="border-b border-[var(--color-border)]">${["고객사", "사업자 구분", "담당 PM"].map((h) => `<th class="${thCls}">${h}</th>`).join("")}<th class="${thCls} text-right">청구금액(VAT 포함)</th><th class="${thCls}">계산서 발행일자</th><th class="${thCls}">입금일자</th><th class="${thCls}">비고</th><th class="${thCls}">관리</th></tr></thead>
+          <tbody>${rows.map((r) => `<tr class="border-b border-[var(--color-border)]"><td class="${td}">${r.c.name}</td><td class="${td}">${r.c.businessType}</td><td class="${td}">${r.c.pm}</td><td class="${td} text-right">${r.amount.toLocaleString("ko-KR")}</td><td class="${td}">${r.issue}</td><td class="${td}">${r.paid || `<span class="text-[var(--color-muted)]">미입금</span>`}</td><td class="${td}">—</td><td class="${td}"><button type="button" class="rounded border border-[var(--color-border)] px-2 py-1 text-xs">수정</button></td></tr>`).join("")}</tbody>
+        </table>
+      </div>`;
+  }
+
+  // ---------- 유저 관리 (admin/users — 변경 없음, 최고관리자 전용) ----------
+  function viewUsers() {
+    const thCls = "px-4 py-4 text-left text-sm font-bold text-[var(--color-muted)] whitespace-nowrap";
+    const tdCls = "px-4 py-3 align-middle whitespace-nowrap";
+    const st = { ACTIVE: ["bg-emerald-50 text-emerald-700", "활성"], PENDING: ["bg-amber-50 text-amber-700", "승인 대기"] };
+    const users = [
+      ["정우진", "new@huno.kr", "미지정", "—", "PENDING"],
+      ["관리자", "admin@huno.kr", "최고관리자", "—", "ACTIVE"],
+      ["김하늘", "pm@huno.kr", "PM", "상담운영팀 · 1파트", "ACTIVE"],
+      ["박서연", "seoyeon@huno.kr", "파트장", "상담운영팀 · 2파트", "ACTIVE"],
+      ["이도윤", "doyun@huno.kr", "PM", "상담운영팀 · 1파트", "ACTIVE"],
+      ["최정산", "settle@huno.kr", "정산담당자", "—", "ACTIVE"],
+    ];
+    const tree = (label, right, active, indent) => `<a href="#" data-act="noop" class="flex min-h-[40px] w-full items-center justify-between rounded-lg pr-2.5 text-left text-sm ${indent ? "pl-6" : "pl-2.5"} ${active ? "bg-[var(--color-hover)] font-semibold text-blue-700" : indent ? "hover:bg-[var(--color-bg)]" : "font-medium hover:bg-[var(--color-bg)]"}"><span>${label}</span>${right}</a>`;
+    const n = (v) => `<span class="font-normal text-[var(--color-muted)]">${v}</span>`;
+    return `
+      <div class="mb-5 flex flex-wrap items-baseline gap-3"><h1 class="text-xl font-semibold">유저 관리</h1><span class="text-sm text-[var(--color-muted)]">전체 ${users.length}명 · 승인 대기 1명 · 팀 1개</span></div>
+      <div class="flex flex-col gap-5 lg:flex-row lg:items-start">
+        <aside class="w-full lg:w-[260px] lg:shrink-0">
+          <section class="w-full shrink-0 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-3"><div class="flex flex-col gap-0.5">
+            ${tree("전체 구성원", n(users.length), true)}${tree("승인 대기", `<span class="rounded-full bg-amber-50 px-2 text-xs font-semibold text-amber-700">1</span>`)}
+            <div class="mx-1 my-2 h-px bg-[var(--color-border)]"></div><div class="px-2.5 py-1 text-xs font-bold text-[var(--color-muted)]">팀 · 파트</div>
+            ${tree("상담운영팀", n(3))}${tree("└ 1파트", n(2), false, true)}${tree("└ 2파트", n(1), false, true)}${tree("팀 미배정", n(3))}
+          </div></section>
+        </aside>
+        <section class="flex min-w-0 flex-1 flex-col gap-4">
+          <div class="overflow-x-auto rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]">
+            <table class="w-full text-sm">
+              <thead><tr class="border-b border-[var(--color-border)]"><th class="${thCls}">이름</th><th class="${thCls}">역할</th><th class="${thCls}">팀 · 파트</th><th class="${thCls}">상태</th><th class="${thCls} w-[1%] text-right">작업</th></tr></thead>
+              <tbody>${users.map(([name, email, role, tp, s]) => `<tr class="border-b border-[var(--color-border)] transition-colors last:border-b-0 hover:bg-[var(--color-bg)] ${s === "PENDING" ? "bg-amber-50/60" : ""}">
+                <td class="${tdCls}"><div class="font-medium">${name}</div><div class="text-xs text-[var(--color-muted)]">${email}</div></td><td class="${tdCls}">${role}</td><td class="${tdCls}">${tp}</td>
+                <td class="${tdCls}"><span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${st[s][0]}">${st[s][1]}</span></td>
+                <td class="${tdCls} w-[1%] text-right"><button type="button" class="${s === "PENDING" ? "rounded bg-[var(--color-primary)] px-3 py-1.5 text-xs text-white" : "rounded border border-[var(--color-border)] px-3 py-1.5 text-xs"}">${s === "PENDING" ? "승인하기" : "편집"}</button></td></tr>`).join("")}</tbody>
+            </table>
+          </div>
+        </section>
+      </div>`;
+  }
+
+  // ---------- 렌더링·이벤트 ----------
+  function render() {
+    document.getElementById("sidebar").innerHTML = sidebar();
+    const views = { dash: viewDashboard, clients: viewClients, clientDetail: viewClientDetail, clientSettings: viewClientSettings, weekly: viewWeekly, perf: viewPerf, billing: viewBilling, users: viewUsers };
+    document.getElementById("main").innerHTML = (views[S.view] || viewDashboard)();
+  }
+  document.getElementById("role-pill").textContent = isAdmin ? "최고관리자" : "PM";
+  document.getElementById("email").textContent = isAdmin ? "admin@huno.kr" : "pm@huno.kr";
+
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest("[data-act]");
+    if (!el) { if (S.comboOpen) { S.comboOpen = false; render(); } return; }
+    const [act, arg] = el.dataset.act.split(":");
+    if (act === "stop") { e.stopPropagation(); return; }
+    if (el.tagName === "A") e.preventDefault();
+    if (act === "noop") return;
+    if (act === "nav") { S.view = arg; S.comboOpen = false; window.scrollTo(0, 0); }
+    else if (act === "dashTab") S.dashTab = arg;
+    else if (act === "weeklyTab") S.weeklyTab = arg;
+    else if (act === "client") { S.view = "clientDetail"; S.clientId = arg; S.detailTab = "perf"; S.histPage = 1; window.scrollTo(0, 0); }
+    else if (act === "detailTab") { S.detailTab = arg; S.histPage = 1; }
+    else if (act === "histPage") { S.histPage = Number(arg); }
+    else if (act === "settings") { e.stopPropagation(); S.view = "clientSettings"; S.settingsId = arg; S.projOpen = {}; S.cycleOpen = {}; window.scrollTo(0, 0); }
+    else if (act === "perfFor") { S.view = "perf"; S.perfClient = arg; S.perfYear = 2026; S.perfMonth = 12; window.scrollTo(0, 0); }
+    else if (act === "projToggle") { const cur = S.projOpen[arg] ?? arg === "p0"; S.projOpen[arg] = !cur; }
+    else if (act === "cycleToggle") { S.cycleOpen[arg] = !S.cycleOpen[arg]; }
+    else if (act === "combo") { S.comboOpen = !S.comboOpen; }
+    else if (act === "pick") { S.perfClient = arg; S.comboOpen = false; }
+    else if (act === "pym") {
+      if (arg === "y-1") S.perfYear--; else if (arg === "y+1") S.perfYear++;
+      else { let m = S.perfMonth + (arg === "m-1" ? -1 : 1); if (m < 1) { m = 12; S.perfYear--; } if (m > 12) { m = 1; S.perfYear++; } S.perfMonth = m; }
+    }
+    render();
+  });
+  document.addEventListener("input", (e) => {
+    const k = e.target.dataset && e.target.dataset.input;
+    if (!k) return;
+    if (k === "query") { S.query = e.target.value; document.getElementById("client-grid").innerHTML = clientCards(); }
+    else if (k.startsWith("count:")) {
+      const tid = k.split(":")[1];
+      const t = TASKS.find((x) => x.id === tid);
+      S.counts[`${S.perfClient}-${S.perfMonth}-${tid}`] = e.target.value;
+      const amt = document.getElementById(`amt-${tid}`);
+      const v = e.target.value;
+      amt.value = v === "" ? "" : Math.round(t.price * Number(v)).toLocaleString();
+      amt.disabled = v !== "";
+      const c = byId(S.perfClient);
+      const counts = taskCounts(c, S.perfMonth);
+      document.getElementById("perf-total").textContent = TASKS.reduce((s, x) => s + (counts[x.id] !== "" ? Math.round(x.price * Number(counts[x.id])) : 0), 0).toLocaleString();
+    }
+  });
+  document.addEventListener("change", (e) => {
+    const k = e.target.dataset && e.target.dataset.input;
+    if (k === "sort") { S.sort = e.target.value; render(); }
+    else if (k === "easywel") { S.easywelOnly = e.target.checked; document.getElementById("client-grid").innerHTML = clientCards(); }
+    else if (k && k.startsWith("count:")) { render(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

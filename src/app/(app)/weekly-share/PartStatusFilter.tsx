@@ -45,7 +45,7 @@ export function PartStatusFilter({
     if (next.mode === "month") params.set("month", String(next.month));
     if (next.mode === "quarter") params.set("quarter", String(next.quarter));
     if (next.part) params.set("part", next.part);
-    router.push(`/weekly-share?${params.toString()}`);
+    router.push(`/dashboard?${params.toString()}`);
   }
 
   return (
