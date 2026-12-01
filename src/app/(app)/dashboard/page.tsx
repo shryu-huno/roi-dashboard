@@ -45,12 +45,12 @@ export default async function DashboardPage({
   const fiscalBasis = await getFiscalBasis();
   // 파트현황 탭: 전체 현황 안의 탭(최고관리자·팀 관리자·파트장만). 파트장은 본인 파트로 고정.
   const canStatus = canSeeStatusTab(user.role);
-  const tab = canStatus && sp.tab === "status" ? "status" : "company";
+  const tab = canStatus && (sp.tab === "status" || sp.tab === "contract") ? sp.tab : "company";
 
   const header = (
     <>
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">전사 대시보드</h1>
+        <h1 className="text-xl font-semibold">전체 대시보드</h1>
         <div className="flex items-center gap-6">
           {isAdmin && <EasywelFilterToggle defaultOn={easywelOnly} />}
           <BasisToggle defaultOn={fiscalBasis} />
@@ -58,12 +58,17 @@ export default async function DashboardPage({
       </div>
       {canStatus && (
         <nav className="mb-6 flex flex-wrap gap-1 border-b border-[var(--color-border)]">
-          <Link href="/dashboard?tab=company" className={tabCls(tab === "company")}>전사 현황</Link>
+          <Link href="/dashboard?tab=company" className={tabCls(tab === "company")}>전체 현황</Link>
           <Link href="/dashboard?tab=status" className={tabCls(tab === "status")}>파트현황</Link>
+          <Link href="/dashboard?tab=contract" className={tabCls(tab === "contract")}>계약 현황</Link>
         </nav>
       )}
     </>
   );
+
+  if (tab === "contract") {
+    return <div>{header}</div>;
+  }
 
   if (tab === "status") {
     const [range, adminLists] = await Promise.all([weeklyRange(ctx, undefined), loadAdminLists(user)]);

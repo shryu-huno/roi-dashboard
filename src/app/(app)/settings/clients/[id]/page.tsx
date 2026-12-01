@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/session";
 import { pmCandidateScope } from "@/lib/auth/pm-scope";
@@ -121,6 +122,10 @@ export default async function SettingsClientDetailPage({ params }: { params: Pro
           );
         })
       )}
+
+      <p className="mt-4">
+        <Link href="/clients" className="text-sm text-[var(--color-primary)]">← 고객사 관리</Link>
+      </p>
     </div>
   );
 }
