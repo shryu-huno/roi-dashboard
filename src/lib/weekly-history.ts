@@ -88,10 +88,9 @@ function matchesOther(q: string, o: OtherWorkView): boolean {
 /**
  * 히스토리 표의 행. 순서: PM(파트 순서대로 미리 정렬된 pms 순) → 고객사 이름순 → 주차 최신순, PM마다 기타 업무가 뒤에 붙는다.
  * 기록은 작성자별 1건이라, PM 아래에는 그 PM이 쓴 기록만 나온다(공동 담당 고객사도 각자 자기 것만).
- * 미작성 행은 그 고객사·주에 담당자 누구도 쓰지 않았을 때만 나온다(한 명이라도 쓰면 작성된 것).
  * 검색어가 있으면 맞는 기록만 남기고 미작성 행은 숨긴다.
  * 고객사 하나를 고르면 PM 구분 없이 그 고객사의 주차를 최신순으로, 같은 주에는 작성자별 기록을 나란히(작성자 이름순)
- * 보여 주고 아무도 안 쓴 주차는 미작성 행으로 보여 준다.
+ * 보여 주고 아무도 안 쓴 주차는 미작성 행으로 보여 준다. 미작성 행은 이 보기에만 있다.
  */
 export function buildHistoryRows(o: {
   pms: PmInfo[];
@@ -100,7 +99,6 @@ export function buildHistoryRows(o: {
   others: HistoryOther[];
   weeks: WeekKey[];
   clientFilter: string; // "" = 전체, "other" = 기타 업무만, 그 외 = 고객사 id
-  showMissing: boolean;
   query: string;
 }): HistoryRow[] {
   const q = lc(o.query.trim());
@@ -145,14 +143,10 @@ export function buildHistoryRows(o: {
       for (const c of clients) {
         for (const w of weeksDesc) {
           const share = shareMap.get(`${pm.id}|${c.id}|${w}`);
-          if (share) {
-            if (q && !matchesShare(q, c.name, share)) continue;
-          } else if (byClientWeek.has(`${c.id}|${w}`) || !o.showMissing || q) {
-            continue; // 이 PM은 안 썼어도 공동 담당자가 썼으면 그 주는 작성된 것 → 미작성 행을 만들지 않는다
-          }
+          if (!share || (q && !matchesShare(q, c.name, share))) continue;
           rows.push({
             kind: "client", key: `${pm.id}|client|${c.id}|${w}`, weekStart: w, pmId: pm.id, pmName: pm.name, partName: pm.partName,
-            clientId: c.id, clientName: c.name, authorId: share ? pm.id : null, share: share ? stripKeys(share) : null,
+            clientId: c.id, clientName: c.name, authorId: pm.id, share: stripKeys(share),
           });
         }
       }

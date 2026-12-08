@@ -24,20 +24,20 @@ describe("historyWeeks — 조회 기간에 해당하는 주(오래된 순, 이�
     ]);
     expect(historyWeeks({ mode: "all", earliestWeek: null, curWeek: CUR })).toEqual([CUR]);
   });
-  it("기간 설정: 시작일~종료일과 하루라도 겹치는 주, 시작이 종료보다 늦으면 빈 목록", () => {
+  it("기간 선택: 시작일~종료일과 하루라도 겹치는 주, 시작이 종료보다 늦으면 빈 목록", () => {
     expect(historyWeeks({ mode: "range", from: "2026-10-14", to: "2026-10-20", curWeek: CUR })).toEqual([
       "2026-10-11", "2026-10-18",
     ]);
     expect(historyWeeks({ mode: "range", from: "2026-10-20", to: "2026-10-14", curWeek: CUR })).toEqual([]);
   });
-  it("기간 설정의 시작일이 터무니없이 옛날이어도 주 수가 제한된다(가장 이른 기록 주 / 2000년 이후)", () => {
+  it("기간 선택의 시작일이 터무니없이 옛날이어도 주 수가 제한된다(가장 이른 기록 주 / 2000년 이후)", () => {
     const withEarliest = historyWeeks({ mode: "range", from: "0100-01-01", to: "", earliestWeek: "2026-10-18", curWeek: CUR });
     expect(withEarliest).toEqual(["2026-10-18", "2026-10-25", "2026-11-01"]);
     const noRecords = historyWeeks({ mode: "range", from: "0100-01-01", to: "", curWeek: CUR });
     expect(noRecords[0]).toBe("2000-01-02");
     expect(noRecords.length).toBeLessThan(2000);
   });
-  it("기간 설정에서 한쪽이 비어 있으면 그쪽은 제한하지 않는다(이번 주까지)", () => {
+  it("기간 선택에서 한쪽이 비어 있으면 그쪽은 제한하지 않는다(이번 주까지)", () => {
     expect(historyWeeks({ mode: "range", from: "2026-10-20", to: "", curWeek: CUR })).toEqual([
       "2026-10-18", "2026-10-25", "2026-11-01",
     ]);
@@ -70,7 +70,7 @@ const clientsByPm = {
 };
 const base = {
   pms, clientsByPm, shares: [] as HistoryShare[], others: [] as HistoryOther[],
-  weeks: ["2026-10-25", "2026-11-01"], clientFilter: "", showMissing: false, query: "",
+  weeks: ["2026-10-25", "2026-11-01"], clientFilter: "", query: "",
 };
 
 describe("buildHistoryRows — 파트 > PM > 고객사 > 주차(최신순)", () => {
@@ -94,13 +94,10 @@ describe("buildHistoryRows — 파트 > PM > 고객사 > 주차(최신순)", () 
     expect(rows.map((r) => `${r.pmId}:${r.kind}`)).toEqual(["p1:client", "p1:other", "p3:other"]);
   });
 
-  it("미작성 주차는 켰을 때만 빈 행으로 나온다", () => {
-    const s = [share("cA", "2026-11-01")];
-    expect(buildHistoryRows({ ...base, shares: s }).filter((r) => r.kind === "client" && !r.share)).toHaveLength(0);
-    const rows = buildHistoryRows({ ...base, shares: s, showMissing: true });
-    const missing = rows.filter((r) => r.kind === "client" && !r.share);
-    // p1: A사 10/25, B사 10/25·11/1 / p2: B사 10/25·11/1 / p3: C사 10/25·11/1
-    expect(missing).toHaveLength(7);
+  it("여러 고객사를 볼 때는 미작성 행을 만들지 않는다", () => {
+    const rows = buildHistoryRows({ ...base, shares: [share("cA", "2026-11-01")] });
+    expect(rows.filter((r) => r.kind === "client" && !r.share)).toHaveLength(0);
+    expect(rows).toHaveLength(1);
   });
 
   it("PM 아래에는 그 PM이 쓴 기록만 나온다(공동 담당자가 쓴 기록은 나오지 않는다)", () => {
@@ -110,18 +107,9 @@ describe("buildHistoryRows — 파트 > PM > 고객사 > 주차(최신순)", () 
     expect(row.kind === "client" && row.authorId).toBe("p1");
   });
 
-  it("공동 담당자 한 명이라도 썼으면 안 쓴 담당자 아래에 미작성 행을 만들지 않는다", () => {
+  it("검색어가 있으면 내용·고객사·구분이 맞는 기록만 남는다", () => {
     const rows = buildHistoryRows({
-      ...base, weeks: ["2026-11-01"], showMissing: true,
-      shares: [share("cA", "2026-11-01"), share("cB", "2026-11-01"), share("cC", "2026-11-01", {}, "p3")], // B사는 p1만 씀
-    });
-    expect(rows.filter((r) => r.kind === "client" && !r.share)).toHaveLength(0); // p2의 B사 행도 미작성이 아니다
-    expect(rows.filter((r) => r.kind === "client" && r.clientId === "cB").map((r) => r.pmId)).toEqual(["p1"]);
-  });
-
-  it("검색어가 있으면 내용·고객사·구분이 맞는 기록만 남고 미작성 행은 숨긴다", () => {
-    const rows = buildHistoryRows({
-      ...base, showMissing: true, query: "보고서",
+      ...base, query: "보고서",
       shares: [share("cA", "2026-11-01", { thisWeek: "분기 보고서 정리" }), share("cC", "2026-11-01", { thisWeek: "미팅" }, "p3")],
     });
     expect(rows.map((r) => (r.kind === "client" ? r.clientName : ""))).toEqual(["A사"]);
@@ -179,14 +167,13 @@ describe("historyText — 복사용 텍스트", () => {
     expect(text).not.toContain("작성:");
     expect(text).not.toContain("11/3(화)");
   });
-  it("특이사항 없음은 '- 특이사항 없음' 한 줄, 미작성 행은 복사에서 뺀다", () => {
+  it("특이사항 없음은 '- 특이사항 없음' 한 줄", () => {
     const rows = buildHistoryRows({
-      ...base, weeks: ["2026-11-01"], showMissing: true,
+      ...base, weeks: ["2026-11-01"],
       shares: [share("cA", "2026-11-01", { noSpecial: true, thisWeek: "", nextWeek: "" })],
     });
     const text = historyText(rows, { scope: "내 고객사 전체", rangeLabel: "전체 기간", grouped: false });
     expect(text).toContain("▸ A사\n    - 특이사항 없음\n");
-    expect(text).not.toContain("미작성");
     expect(text).not.toContain("B사");
     expect(text).not.toContain("주차:");
   });
@@ -219,6 +206,12 @@ describe("historyText — 복사용 텍스트", () => {
     expect(text).toContain("▸ 김서연\n    - 이번주: p1 내용");
     expect(text).toContain("▸ 이승준\n    - 이번주: p2 내용");
   });
+  it("고객사 하나를 볼 때 나오는 미작성 행은 복사에서 뺀다", () => {
+    const rows = buildHistoryRows({ ...base, clientFilter: "cA", shares: [share("cA", "2026-11-01")] });
+    expect(rows).toHaveLength(2); // 10/25는 미작성 행
+    const text = historyText(rows, { scope: "A사", rangeLabel: "전체 기간", grouped: false, single: true });
+    expect(text).not.toContain("10월 4주차");
+  });
   it("고객사 하나만 볼 때는 고객사 줄 없이 주차 구역 아래 바로 내용", () => {
     const rows = buildHistoryRows({ ...base, clientFilter: "cA", weeks: ["2026-11-01"], shares: [share("cA", "2026-11-01", { thisWeek: "내용" })] });
     const text = historyText(rows, { scope: "A사", rangeLabel: "2026년 11월", grouped: false, single: true });
@@ -237,7 +230,7 @@ describe("historyText — 고정메모", () => {
         clientId: "a", weekStart, authorId: "p", version: 1, thisWeek: "내용", nextWeek: "", note: "", noSpecial: false,
         createdByName: "p", updatedByName: "p", createdAt: "", updatedAt: "", editedAt: null,
       })),
-      clientFilter: "a", showMissing: false, query: "",
+      clientFilter: "a", query: "",
     });
     const text = historyText(rows, { ...opt, fixedNote: "첫 줄\n둘째 줄" });
     expect(text.startsWith("[주간공유] A사 · 전체 기간\n\n[고정메모]\n첫 줄\n둘째 줄\n\n■ ")).toBe(true);

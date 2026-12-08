@@ -19,13 +19,13 @@ const selectCls =
 const MODES: { value: HistoryMode; label: string }[] = [
   { value: "month", label: "월별" },
   { value: "all", label: "전체" },
-  { value: "range", label: "기간 설정" },
+  { value: "range", label: "선택" },
 ];
 
-// 히스토리 필터: [파트][PM](관리자) · [고객사] · [기간: 월별/전체/기간 설정] · [검색] · 미작성 주차 보기.
+// 히스토리 필터: [파트][PM](관리자) · [고객사] · [기간: 월별/전체/선택] · [검색].
 // 바꾸면 [조회] 없이 바로 이동하고, 모든 조건은 URL에 담긴다.
 export function HistoryFilter({
-  mode, ym, minYm, maxYm, from, to, today, q, miss, clientFilter, clientOptions, admin, partFixed,
+  mode, ym, minYm, maxYm, from, to, today, q, clientFilter, clientOptions, admin, partFixed,
 }: {
   mode: HistoryMode;
   ym: Ym;
@@ -35,7 +35,6 @@ export function HistoryFilter({
   to: string;
   today: string;
   q: string;
-  miss: boolean;
   clientFilter: string;
   clientOptions: { id: string; label: string }[];
   admin: Admin | null;
@@ -45,10 +44,10 @@ export function HistoryFilter({
   const [query, setQuery] = useState(q);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  type Patch = Partial<{ mode: HistoryMode; ym: Ym; from: string; to: string; part: string; pm: string; client: string; q: string; miss: boolean }>;
+  type Patch = Partial<{ mode: HistoryMode; ym: Ym; from: string; to: string; part: string; pm: string; client: string; q: string }>;
   function go(patch: Patch) {
     const next = {
-      mode, ym, from, to, q, miss,
+      mode, ym, from, to, q,
       part: admin?.partId ?? "", pm: admin?.pmId ?? "", client: clientFilter,
       ...patch,
     };
@@ -61,7 +60,6 @@ export function HistoryFilter({
     if (next.pm) params.set("pm", next.pm);
     if (next.client) params.set("client", next.client);
     if (next.q) params.set("q", next.q);
-    if (next.miss && !next.client) params.set("miss", "1");
     router.push(`/weekly-share?${params.toString()}`);
   }
 
@@ -153,13 +151,6 @@ export function HistoryFilter({
             className={`w-full ${selectCls}`}
           />
         </label>
-
-        {!clientFilter && (
-          <label className="flex h-[38px] select-none items-center gap-2 text-sm text-[var(--color-muted)]">
-            <input type="checkbox" checked={miss} onChange={(e) => go({ miss: e.target.checked })} />
-            미작성 주차도 보기
-          </label>
-        )}
       </div>
     </div>
   );

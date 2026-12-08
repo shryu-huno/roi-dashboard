@@ -102,7 +102,6 @@ export default async function ClientDetailPage({
       others: [],
       weeks,
       clientFilter: id,
-      showMissing: false,
       query: "",
     });
     const PAGE = 10;
