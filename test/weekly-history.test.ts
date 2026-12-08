@@ -226,3 +226,25 @@ describe("historyText — 복사용 텍스트", () => {
     expect(text).not.toContain("▸");
   });
 });
+
+describe("historyText — 고정메모", () => {
+  const opt = { scope: "A사", rangeLabel: "전체 기간", grouped: false, single: true };
+
+  it("고정메모는 제목 바로 아래에 줄바꿈을 유지한 채 한 번만 넣는다", () => {
+    const rows = buildHistoryRows({
+      pms: [], clientsByPm: { x: [{ id: "a", name: "A사" }] }, others: [], weeks: ["2026-11-01", "2026-10-25"],
+      shares: ["2026-11-01", "2026-10-25"].map((weekStart) => ({
+        clientId: "a", weekStart, authorId: "p", version: 1, thisWeek: "내용", nextWeek: "", note: "", noSpecial: false,
+        createdByName: "p", updatedByName: "p", createdAt: "", updatedAt: "", editedAt: null,
+      })),
+      clientFilter: "a", showMissing: false, query: "",
+    });
+    const text = historyText(rows, { ...opt, fixedNote: "첫 줄\n둘째 줄" });
+    expect(text.startsWith("[주간공유] A사 · 전체 기간\n\n[고정메모]\n첫 줄\n둘째 줄\n\n■ ")).toBe(true);
+    expect(text.match(/\[고정메모\]/g)).toHaveLength(1);
+  });
+
+  it("고정메모가 비어 있으면 넣지 않는다", () => {
+    expect(historyText([], { ...opt, fixedNote: "" })).toBe(historyText([], opt));
+  });
+});

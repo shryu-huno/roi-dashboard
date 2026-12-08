@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth/session";
 import { getRlsContext } from "@/lib/context";
 import { canWriteWeeklyShare } from "@/lib/auth/rbac";
-import { weeklySubmitSchema } from "@/lib/validation/schemas";
+import { fixedNoteSchema, weeklySubmitSchema } from "@/lib/validation/schemas";
 import { submitWeekly, type WeeklySubmitResult } from "@/lib/data/weekly-share";
+import { saveFixedNote, type FixedNoteResult } from "@/lib/data/fixed-note";
 
 export type SubmitOutcome = { ok: true; result: WeeklySubmitResult } | { ok: false; error: string };
 
@@ -21,4 +22,16 @@ export async function submitWeeklyAction(payload: unknown): Promise<SubmitOutcom
   const result = await submitWeekly(getRlsContext(user), parsed.data);
   revalidatePath("/weekly-share");
   return { ok: true, result };
+}
+
+// 고정메모 저장. 주간 공유 제출과 별개이며, 쓰기 범위(담당자)는 데이터 함수와 DB RLS가 강제한다.
+export async function saveFixedNoteAction(payload: unknown): Promise<FixedNoteResult | { ok: false; reason: "INVALID" }> {
+  const user = await requireUser();
+  const parsed = fixedNoteSchema.safeParse(payload);
+  if (!parsed.success) return { ok: false, reason: "INVALID" };
+
+  const result = await saveFixedNote(getRlsContext(user), parsed.data);
+  revalidatePath("/weekly-share");
+  revalidatePath(`/clients/${parsed.data.clientId}`);
+  return result;
 }

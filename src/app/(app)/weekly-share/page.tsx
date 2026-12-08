@@ -4,6 +4,7 @@ import { getRlsContext } from "@/lib/context";
 import { canViewWeeklyMembers, canWriteWeeklyShare } from "@/lib/auth/rbac";
 import { prevWeek, weekLabel, weekRange, weeksOverlappingMonth } from "@/lib/week";
 import { loadWeeklyBatch } from "@/lib/data/weekly-share";
+import { loadFixedNotes } from "@/lib/data/fixed-note";
 import { visibleTabs } from "./tabs";
 import { WeeklyTabs } from "./WeeklyTabs";
 import { WeeklyFilter, type WeekChip } from "./WeeklyFilter";
@@ -59,6 +60,7 @@ export default async function WeeklySharePage({ searchParams }: { searchParams: 
 
   // ---- 일지작성은 항상 본인 것: 담당 고객사 카드(없으면 비어 있음)와 기타 업무. 다른 사람의 기록은 히스토리 탭에서 본다 ----
   const data = await loadWeeklyBatch(ctx, { pmId: user.id, weekStart: week, prevWeekStart: prevWeek(week), weeks: weekKeys });
+  const fixed = await loadFixedNotes(ctx, data.clients.map((c) => c.id));
 
   const total = data.clients.length;
   const chips: WeekChip[] = weekKeys.map((key) => {
@@ -83,6 +85,8 @@ export default async function WeeklySharePage({ searchParams }: { searchParams: 
         month={ym.month}
         clients={data.clients}
         other={data.other}
+        fixedNotes={fixed.notes}
+        noteWritableIds={fixed.writableIds}
       />
     </div>
   );

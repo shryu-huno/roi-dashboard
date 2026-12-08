@@ -115,6 +115,7 @@ model User {
   authoredMemos ClientMemo[]
   weeklySharesCreated WeeklyShare[]    @relation("WeeklyShareCreator")
   weeklySharesUpdated WeeklyShare[]    @relation("WeeklyShareUpdater")
+  fixedNotesUpdated   ClientFixedNote[]
   weeklyOtherWorks    WeeklyOtherWork[]
   accounts  Account[]
   sessions  Session[]
@@ -179,6 +180,7 @@ model Client {
   paymentRequests PaymentRequest[]
   memos        ClientMemo[]
   weeklyShares WeeklyShare[]
+  fixedNote    ClientFixedNote?
 }
 
 // 고객사 특이사항 메모(이력). 담당 PM·관리자가 고객사별로 자유 텍스트 메모를 여러 건 남긴다
@@ -498,6 +500,18 @@ model WeeklyShare {
   @@unique([weekStart, clientId, createdById])
   @@index([clientId])
   @@index([weekStart])
+}
+
+// 주간 공유 고정메모: 고객사당 1건의 자유 글(주차와 무관). 담당자 누구나 고치며 version(낙관적 잠금)으로 동시 수정을 감지한다.
+model ClientFixedNote {
+  id          String   @id @default(cuid())
+  clientId    String   @unique
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  content     String   @default("")
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedAt   DateTime @updatedAt
+  version     Int      @default(1)
 }
 
 // 기타 업무(TF·타 고객사 지원·내부 업무 등): PM별 주 1건. 열람은 본인과 관리자 범위(RLS).

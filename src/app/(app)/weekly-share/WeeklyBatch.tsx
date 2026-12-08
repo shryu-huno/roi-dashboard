@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { submitWeeklyAction } from "./actions";
+import { FixedNoteBox } from "./FixedNoteBox";
+import type { FixedNoteView } from "@/lib/data/fixed-note";
 import { describeShareStamp, WEEKLY_TAGS } from "@/lib/weekly-share-view";
 import { formatKstDateTime } from "@/lib/week";
 import type { OtherWorkView, WeeklyBatchClient, WeeklyShareView, WeeklySubmitResult } from "@/lib/data/weekly-share";
@@ -42,13 +44,15 @@ const inputCls =
 const ghostBtn = "rounded px-2 py-1 text-sm font-medium text-[var(--color-primary)] hover:bg-[var(--color-hover)] disabled:opacity-50";
 
 export function WeeklyBatch({
-  weekStart, year, month, clients, other,
+  weekStart, year, month, clients, other, fixedNotes, noteWritableIds,
 }: {
   weekStart: string;
   year: number;
   month: number;
   clients: WeeklyBatchClient[];
   other: OtherWorkView | null;
+  fixedNotes: Record<string, FixedNoteView>;
+  noteWritableIds: string[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -212,6 +216,7 @@ export function WeeklyBatch({
             </div>
 
             <div className="flex flex-col gap-3 px-5 py-4">
+              <FixedNoteBox clientId={c.id} note={fixedNotes[c.id] ?? null} canWrite={noteWritableIds.includes(c.id)} />
               <div className="grid gap-3 md:grid-cols-[1fr_1fr_0.8fr]">
                 {(
                   [

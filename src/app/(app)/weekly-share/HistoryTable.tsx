@@ -4,6 +4,8 @@ import { Fragment, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { submitWeeklyAction } from "./actions";
+import { FixedNoteBox } from "./FixedNoteBox";
+import type { FixedNoteView } from "@/lib/data/fixed-note";
 import { describeShareStampLines } from "@/lib/weekly-share-view";
 import { historyText, type HistoryRow } from "@/lib/weekly-history";
 import { ymValue } from "@/lib/month-range";
@@ -43,6 +45,7 @@ function sectionsOf(rows: HistoryRow[], single: string | null): { title: string;
 
 export function HistoryTable({
   rows, editableKeys, writableClientIds, grouped, single, section, scope, rangeLabel, counts,
+  singleNote = null, groupNotes = {},
 }: {
   rows: HistoryRow[];
   editableKeys: string[];
@@ -53,6 +56,8 @@ export function HistoryTable({
   scope: string;
   rangeLabel: string;
   counts: { shares: number; others: number; missing: number };
+  singleNote?: { clientId: string; note: FixedNoteView | null; canWrite: boolean } | null; // 고객사 하나를 볼 때의 고정메모
+  groupNotes?: Record<string, FixedNoteView>; // 여러 고객사를 볼 때의 고정메모(고객사 id별, 읽기 전용)
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -70,6 +75,7 @@ export function HistoryTable({
   const [modal, setModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const [openNotes, setOpenNotes] = useState<string[]>([]); // 펼친 고정메모(PM/고객사 묶음)
   const editable = new Set(editableKeys);
   const writable = new Set(writableClientIds);
 
@@ -125,7 +131,7 @@ export function HistoryTable({
     });
   }
 
-  const text = historyText(view, { scope, rangeLabel, grouped, single });
+  const text = historyText(view, { scope, rangeLabel, grouped, single, fixedNote: singleNote?.note?.content });
   const copyable = view.some((r) => r.kind === "other" || r.share);
 
   async function copy() {
@@ -163,6 +169,8 @@ export function HistoryTable({
           텍스트로 복사
         </button>
       </div>
+
+      {singleNote && <FixedNoteBox key={singleNote.clientId} {...singleNote} />}
 
       {msg && <p role="status" className="rounded-[10px] border border-[var(--color-danger)] px-4 py-2 text-sm text-[var(--color-danger)]">{msg}</p>}
 
@@ -215,6 +223,8 @@ export function HistoryTable({
                       const group = `${r.pmId ?? "-"}/${r.kind === "client" ? r.clientId : "other"}`;
                       const showGroup = !single && group !== lastGroup;
                       lastGroup = group;
+                      const groupNote = showGroup && r.kind === "client" && groupNotes[r.clientId]?.content ? groupNotes[r.clientId] : null;
+                      const noteOpen = !!groupNote && openNotes.includes(group);
 
                       // 고객사 하나를 볼 때 같은 주에 작성자별 행이 이어지면 주차는 첫 행에만 적는다.
                       const showWeek = !single || r.weekStart !== lastWeek;
@@ -230,6 +240,13 @@ export function HistoryTable({
                               <td colSpan={cols} className="px-3 py-2 text-sm font-bold">{r.partName ?? "파트 미지정"}</td>
                             </tr>
                           )}
+                          {noteOpen && r.kind === "client" && (
+                            <tr>
+                              <td colSpan={cols} className="px-3 pt-3">
+                                <FixedNoteBox clientId={r.clientId} note={groupNote} canWrite={false} title={`${r.clientName} 고정메모`} />
+                              </td>
+                            </tr>
+                          )}
                           <tr className={`border-b border-[var(--color-border)] ${missing ? "text-[var(--color-muted)]" : ""}`}>
                             {grouped && <td className={`${tdCls} font-bold`}>{showPm ? r.pmName : ""}</td>}
                             {!single && (
@@ -242,6 +259,16 @@ export function HistoryTable({
                                   )
                                 ) : (
                                   ""
+                                )}
+                                {groupNote && (
+                                  <button
+                                    type="button"
+                                    aria-expanded={noteOpen}
+                                    onClick={() => setOpenNotes((o) => (noteOpen ? o.filter((k) => k !== group) : [...o, group]))}
+                                    className="ml-1 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--color-primary)]"
+                                  >
+                                    고정메모
+                                  </button>
                                 )}
                               </td>
                             )}
