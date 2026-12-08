@@ -17,7 +17,6 @@ const thCls = "px-3 py-3 text-center text-sm font-bold text-[var(--color-muted)]
 const tdCls = "px-3 py-3 text-center align-middle break-words";
 // 이번주·다음주·비고 내용 칸은 왼쪽 정렬(여러 줄 글이라 가운데 정렬은 읽기 어렵다).
 const txtCls = "px-3 py-3 text-left align-middle break-words whitespace-pre-line leading-relaxed";
-const thTxtCls = "px-3 py-3 text-left text-sm font-bold text-[var(--color-muted)]";
 const areaCls =
   "min-h-[84px] w-full min-w-0 resize-y rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm leading-relaxed outline-none focus:border-[var(--color-primary)] disabled:bg-[var(--color-bg)]";
 
@@ -194,9 +193,9 @@ export function HistoryTable({
                       {grouped && <th className={thCls}>PM</th>}
                       {!single && <th className={thCls}>고객사</th>}
                       <th className={thCls}>주차</th>
-                      <th className={thTxtCls}>이번주</th>
-                      <th className={thTxtCls}>다음주</th>
-                      <th className={thTxtCls}>비고</th>
+                      <th className={thCls}>이번주</th>
+                      <th className={thCls}>다음주</th>
+                      <th className={thCls}>비고</th>
                       <th className={thCls}>작성</th>
                     </tr>
                   </thead>
