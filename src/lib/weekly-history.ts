@@ -178,6 +178,29 @@ function stripOtherKeys({ authorId: _a, weekStart: _w, ...view }: HistoryOther):
   return view;
 }
 
+// ---- 고정메모 ---------------------------------------------------------------------------------
+
+/**
+ * 표에 일지 행이 없어 따로 보여 줄 고정메모의 고객사(이름순). 고정메모는 일지와 무관하게 보인다.
+ * 검색어가 있으면 고정메모 내용이나 고객사명에 맞는 것만 남긴다.
+ */
+export function notesOutsideTable(o: {
+  clients: ClientInfo[];
+  notes: Record<string, { content: string }>;
+  rows: ({ kind: "client"; clientId: string } | { kind: "other" })[];
+  query: string;
+}): ClientInfo[] {
+  const q = lc(o.query.trim());
+  const inTable = new Set(o.rows.flatMap((r) => (r.kind === "client" ? [r.clientId] : [])));
+  return o.clients
+    .filter((c) => {
+      const content = o.notes[c.id]?.content;
+      return !!content && !inTable.has(c.id) && lc(`${content}
+${c.name}`).includes(q);
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+}
+
 // ---- 복사용 텍스트 ----------------------------------------------------------------------------
 
 const oneLine = (s: string) => (s ? s.split("\n").join(" / ") : "-");

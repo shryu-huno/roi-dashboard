@@ -3,7 +3,7 @@ import type { RlsContext } from "@/lib/rls";
 import { kstToday } from "@/lib/week";
 import { loadWeeklyHistory, type WeeklyHistoryData } from "@/lib/data/weekly-share";
 import { loadFixedNotes } from "@/lib/data/fixed-note";
-import { buildHistoryRows, historyWeeks, type HistoryMode } from "@/lib/weekly-history";
+import { buildHistoryRows, historyWeeks, notesOutsideTable, type HistoryMode } from "@/lib/weekly-history";
 import { HistoryFilter } from "./HistoryFilter";
 import { HistoryTable } from "./HistoryTable";
 import type { AdminLists, WeeklyRange } from "./range";
@@ -87,6 +87,11 @@ export async function HistoryView({
     query: sp.q ?? "",
   });
 
+  const looseNotes =
+    clientFilter === ""
+      ? notesOutsideTable({ clients: [...byClient].map(([id, v]) => ({ id, name: v.name })), notes: fixed.notes, rows, query: sp.q ?? "" })
+      : [];
+
   // 수정은 그 기록을 쓴 본인만(공동 담당자·관리자는 보기만). 기타 업무도 작성자 본인만.
   const mine = new Set((data.clientsByPm[user.id] ?? []).map((c) => c.id));
   const editableKeys = !writer
@@ -148,6 +153,7 @@ export async function HistoryView({
           counts={counts}
           singleNote={single ? { clientId: clientFilter, note: fixed.notes[clientFilter] ?? null, canWrite: fixed.writableIds.includes(clientFilter) } : null}
           groupNotes={single ? {} : fixed.notes}
+          looseNotes={looseNotes}
         />
       )}
     </div>

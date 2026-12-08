@@ -193,19 +193,18 @@ export function WeeklyBatch({
         const off = card.draft.noSpecial;
         return (
           <section key={c.id} className={`rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] ${card.draft.noSpecial ? "opacity-90" : ""}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] px-5 py-3">
-              <div className="flex flex-wrap items-baseline gap-3">
-                <h3 className="text-base font-semibold">
-                  <Link
+            <div className="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] px-5 py-3">
+              <h3 className="text-base font-semibold">
+                <Link
                     href={`/performance?clientId=${c.id}&year=${year}&month=${month}`}
                     title="실적 입력에서 보기"
                     className="hover:text-[var(--color-primary)] hover:underline"
                   >
                     {c.name} <span className="text-[var(--color-muted)]">›</span>
                   </Link>
-                </h3>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-muted)]">
+              </h3>
+              <FixedNoteBox clientId={c.id} note={fixedNotes[c.id] ?? null} canWrite={noteWritableIds.includes(c.id)} />
+              <div className="ml-auto flex flex-wrap items-center gap-2 text-xs text-[var(--color-muted)]">
                 <span
                   className={`rounded-full px-2.5 py-0.5 font-medium ${card.share ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}
                 >
@@ -216,7 +215,6 @@ export function WeeklyBatch({
             </div>
 
             <div className="flex flex-col gap-3 px-5 py-4">
-              <FixedNoteBox clientId={c.id} note={fixedNotes[c.id] ?? null} canWrite={noteWritableIds.includes(c.id)} />
               <div className="grid gap-3 md:grid-cols-[1fr_1fr_0.8fr]">
                 {(
                   [

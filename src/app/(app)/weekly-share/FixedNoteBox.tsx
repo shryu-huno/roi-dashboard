@@ -1,22 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveFixedNoteAction } from "./actions";
 import { formatKstDateTime } from "@/lib/week";
 import type { FixedNoteView } from "@/lib/data/fixed-note";
 
 const linkBtn = "text-sm font-medium text-[var(--color-primary)] disabled:opacity-50";
+const chipBtn = "rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-0.5 text-xs font-semibold text-[var(--color-primary)]";
 const conflictBtn = "rounded border border-amber-500 bg-white px-3 py-1 text-xs font-medium";
 
-// 고객사 고정메모. 글이 없으면 담당자에게 "+ 고정메모" 버튼만, 있으면 읽기 상자를 보여 준다. 주간 공유 제출과 따로 저장한다.
+// 고객사 고정메모. 고객사명 아래에 버튼 하나(글이 없으면 "+ 고정메모", 있으면 접기·펼치기)를 두고, 펼치면 전체를 보여 준다(일지작성은 펼친 채, 히스토리는 접은 채 시작).
+// 버튼과 상자를 따로 내놓으므로 부모는 flex-wrap 줄이어야 한다(각각 order-last basis-full로 아랫줄을 하나씩 차지한다).
+// 주간 공유 제출과 따로 저장한다.
 export function FixedNoteBox({
-  clientId, note, canWrite, title = "고정메모",
+  clientId, note, canWrite, title = "고정메모", toggle = true, defaultOpen = true,
 }: {
   clientId: string;
   note: FixedNoteView | null;
   canWrite: boolean;
   title?: string;
+  toggle?: boolean; // false면 버튼 없이 상자만(접고 펼치는 버튼을 부모가 가진 경우)
+  defaultOpen?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -30,20 +35,8 @@ export function FixedNoteBox({
   const [edit, setEdit] = useState<{ draft: string; version: number | null } | null>(null);
   const [conflict, setConflict] = useState<FixedNoteView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [long, setLong] = useState(false);
-  const textRef = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(defaultOpen);
   const content = current?.content ?? "";
-  const editing = edit !== null;
-
-  // 5줄에서 잘렸을 때만 "더 보기"를 보여 준다(화면 폭에 따라 달라져 실제 높이로 판단).
-  useEffect(() => {
-    const el = textRef.current;
-    if (!el || expanded) return;
-    const observer = new ResizeObserver(() => setLong(el.scrollHeight > el.clientHeight));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [content, expanded, editing]);
 
   function start() {
     setError(null);
@@ -58,6 +51,7 @@ export function FixedNoteBox({
       const out = await saveFixedNoteAction({ clientId, content: edit.draft, version: edit.version });
       if (out.ok) {
         setCurrent(out.note);
+        setOpen(true);
         setEdit(null);
         setConflict(null);
         router.refresh();
@@ -69,16 +63,21 @@ export function FixedNoteBox({
     });
   }
 
-  if (!edit && !content) {
-    return canWrite ? (
-      <button type="button" onClick={start} className="self-start text-xs font-medium text-[var(--color-primary)]">
+  if (!content && !canWrite && !edit) return null;
+
+  const button =
+    !toggle || edit ? null : content ? (
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={chipBtn}>
+        고정메모 {open ? "접기" : "펼치기"}
+      </button>
+    ) : (
+      <button type="button" onClick={start} className={chipBtn}>
         + 고정메모
       </button>
-    ) : null;
-  }
+    );
 
-  return (
-    <div className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-left text-sm font-normal text-[var(--color-fg)]">
+  const box = (edit || (content && open)) && (
+    <div className="order-last basis-full rounded-[10px] border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-left text-sm font-normal text-[var(--color-fg)]">
       <div className="mb-1 flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-[var(--color-muted)]">{title}</span>
         {!edit && canWrite && (
@@ -145,18 +144,18 @@ export function FixedNoteBox({
         </div>
       ) : (
         <>
-          <p ref={textRef} className={`whitespace-pre-wrap break-words leading-relaxed ${expanded ? "" : "line-clamp-5"}`}>
-            {content}
-          </p>
-          {long && (
-            <button type="button" onClick={() => setExpanded((v) => !v)} className={linkBtn}>
-              {expanded ? "접기" : "더 보기"}
-            </button>
-          )}
+          <p className="whitespace-pre-wrap break-words leading-relaxed">{content}</p>
           <p className="mt-1 text-xs text-[var(--color-muted)]">{stamp(current!)}</p>
         </>
       )}
     </div>
+  );
+
+  return (
+    <>
+      {button && <div className="order-last basis-full">{button}</div>}
+      {box}
+    </>
   );
 }
 
