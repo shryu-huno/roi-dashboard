@@ -4,6 +4,8 @@ import { Fragment, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { submitWeeklyAction } from "./actions";
+import { FixedNoteBox } from "./FixedNoteBox";
+import type { FixedNoteView } from "@/lib/data/fixed-note";
 import { describeShareStampLines } from "@/lib/weekly-share-view";
 import { historyText, type HistoryRow } from "@/lib/weekly-history";
 import { ymValue } from "@/lib/month-range";
@@ -17,7 +19,6 @@ const thCls = "px-3 py-3 text-center text-sm font-bold text-[var(--color-muted)]
 const tdCls = "px-3 py-3 text-center align-middle break-words";
 // 이번주·다음주·비고 내용 칸은 왼쪽 정렬(여러 줄 글이라 가운데 정렬은 읽기 어렵다).
 const txtCls = "px-3 py-3 text-left align-middle break-words whitespace-pre-line leading-relaxed";
-const thTxtCls = "px-3 py-3 text-left text-sm font-bold text-[var(--color-muted)]";
 const areaCls =
   "min-h-[84px] w-full min-w-0 resize-y rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm leading-relaxed outline-none focus:border-[var(--color-primary)] disabled:bg-[var(--color-bg)]";
 
@@ -44,6 +45,7 @@ function sectionsOf(rows: HistoryRow[], single: string | null): { title: string;
 
 export function HistoryTable({
   rows, editableKeys, writableClientIds, grouped, single, section, scope, rangeLabel, counts,
+  singleNote = null, groupNotes = {}, looseNotes = [],
 }: {
   rows: HistoryRow[];
   editableKeys: string[];
@@ -54,6 +56,9 @@ export function HistoryTable({
   scope: string;
   rangeLabel: string;
   counts: { shares: number; others: number; missing: number };
+  singleNote?: { clientId: string; note: FixedNoteView | null; canWrite: boolean } | null; // 고객사 하나를 볼 때의 고정메모
+  groupNotes?: Record<string, FixedNoteView>; // 여러 고객사를 볼 때의 고정메모(고객사 id별, 읽기 전용)
+  looseNotes?: { id: string; name: string }[]; // 표에 일지 행이 없는 고객사 — 고정메모를 따로 보여 준다
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -71,6 +76,7 @@ export function HistoryTable({
   const [modal, setModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const [openNotes, setOpenNotes] = useState<string[]>([]); // 펼친 고정메모(구역|PM/고객사)
   const editable = new Set(editableKeys);
   const writable = new Set(writableClientIds);
 
@@ -126,7 +132,7 @@ export function HistoryTable({
     });
   }
 
-  const text = historyText(view, { scope, rangeLabel, grouped, single });
+  const text = historyText(view, { scope, rangeLabel, grouped, single, fixedNote: singleNote?.note?.content });
   const copyable = view.some((r) => r.kind === "other" || r.share);
 
   async function copy() {
@@ -147,10 +153,11 @@ export function HistoryTable({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 text-sm text-[var(--color-muted)]">
-        <div className="flex flex-wrap gap-x-5 gap-y-1">
+        <div className="flex flex-1 flex-wrap items-center gap-x-5 gap-y-2">
           <span>
             <b className="text-[var(--color-fg)]">{scope}</b> · {rangeLabel}
           </span>
+          {singleNote && <FixedNoteBox key={singleNote.clientId} {...singleNote} defaultOpen={false} />}
           <span>주간공유 <b className="text-[var(--color-fg)]">{counts.shares}</b>건</span>
           {counts.others > 0 && <span>기타 업무 <b className="text-[var(--color-fg)]">{counts.others}</b>건</span>}
           {single && <span>미작성 <b className="text-[var(--color-fg)]">{counts.missing}</b>주</span>}
@@ -166,6 +173,17 @@ export function HistoryTable({
       </div>
 
       {msg && <p role="status" className="rounded-[10px] border border-[var(--color-danger)] px-4 py-2 text-sm text-[var(--color-danger)]">{msg}</p>}
+
+      {looseNotes.length > 0 && (
+        <section className="overflow-hidden rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]">
+          {looseNotes.map((c) => (
+            <div key={c.id} className="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] px-5 py-3 text-sm last:border-b-0">
+              <b className="basis-full">{c.name}</b>
+              <FixedNoteBox clientId={c.id} note={groupNotes[c.id]} canWrite={false} defaultOpen={false} />
+            </div>
+          ))}
+        </section>
+      )}
 
       {view.length === 0 ? (
         <p className="rounded-[14px] border border-dashed border-[var(--color-border)] p-8 text-center text-[var(--color-muted)]">
@@ -194,9 +212,9 @@ export function HistoryTable({
                       {grouped && <th className={thCls}>PM</th>}
                       {!single && <th className={thCls}>고객사</th>}
                       <th className={thCls}>주차</th>
-                      <th className={thTxtCls}>이번주</th>
-                      <th className={thTxtCls}>다음주</th>
-                      <th className={thTxtCls}>비고</th>
+                      <th className={thCls}>이번주</th>
+                      <th className={thCls}>다음주</th>
+                      <th className={thCls}>비고</th>
                       <th className={thCls}>작성</th>
                     </tr>
                   </thead>
@@ -216,6 +234,9 @@ export function HistoryTable({
                       const group = `${r.pmId ?? "-"}/${r.kind === "client" ? r.clientId : "other"}`;
                       const showGroup = !single && group !== lastGroup;
                       lastGroup = group;
+                      const groupNote = showGroup && r.kind === "client" && groupNotes[r.clientId]?.content ? groupNotes[r.clientId] : null;
+                      const noteKey = `${sec.title}|${group}`;
+                      const noteOpen = !!groupNote && openNotes.includes(noteKey);
 
                       // 고객사 하나를 볼 때 같은 주에 작성자별 행이 이어지면 주차는 첫 행에만 적는다.
                       const showWeek = !single || r.weekStart !== lastWeek;
@@ -231,6 +252,13 @@ export function HistoryTable({
                               <td colSpan={cols} className="px-3 py-2 text-sm font-bold">{r.partName ?? "파트 미지정"}</td>
                             </tr>
                           )}
+                          {noteOpen && r.kind === "client" && (
+                            <tr>
+                              <td colSpan={cols} className="px-3 pt-3">
+                                <FixedNoteBox clientId={r.clientId} note={groupNote} canWrite={false} toggle={false} title={`${r.clientName} 고정메모`} />
+                              </td>
+                            </tr>
+                          )}
                           <tr className={`border-b border-[var(--color-border)] ${missing ? "text-[var(--color-muted)]" : ""}`}>
                             {grouped && <td className={`${tdCls} font-bold`}>{showPm ? r.pmName : ""}</td>}
                             {!single && (
@@ -243,6 +271,16 @@ export function HistoryTable({
                                   )
                                 ) : (
                                   ""
+                                )}
+                                {groupNote && (
+                                  <button
+                                    type="button"
+                                    aria-expanded={noteOpen}
+                                    onClick={() => setOpenNotes((o) => (o.includes(noteKey) ? o.filter((k) => k !== noteKey) : [...o, noteKey]))}
+                                    className="mx-auto mt-1 block rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--color-primary)]"
+                                  >
+                                    고정메모 {noteOpen ? "접기" : "펼치기"}
+                                  </button>
                                 )}
                               </td>
                             )}

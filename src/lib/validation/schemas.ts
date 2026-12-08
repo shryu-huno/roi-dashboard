@@ -314,6 +314,13 @@ export const weeklySubmitSchema = z.object({
     .nullable(),
 });
 
+// 주간 공유 고정메모 저장. version은 불러온 시점의 버전(글이 없었으면 null). 길이 제한 없음(주간 공유와 같음).
+export const fixedNoteSchema = z.object({
+  clientId: z.string().min(1),
+  content: z.string(),
+  version: z.number().int().min(1).nullable(),
+});
+
 // 입찰 등록·수정. 발주처·사업명·입찰 금액(1원 이상)·제출 마감일은 필수.
 // 결과 발표일이 비어 있으면 제출 마감일과 같게 두고, 마감일보다 빠를 수는 없다.
 const bidDate = z.string().trim().refine(isValidYmd, "날짜(YYYY-MM-DD)가 올바르지 않습니다.");

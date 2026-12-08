@@ -2,7 +2,8 @@ import type { SessionUser } from "@/lib/auth/session";
 import type { RlsContext } from "@/lib/rls";
 import { kstToday } from "@/lib/week";
 import { loadWeeklyHistory, type WeeklyHistoryData } from "@/lib/data/weekly-share";
-import { buildHistoryRows, historyWeeks, type HistoryMode } from "@/lib/weekly-history";
+import { loadFixedNotes } from "@/lib/data/fixed-note";
+import { buildHistoryRows, historyWeeks, notesOutsideTable, type HistoryMode } from "@/lib/weekly-history";
 import { HistoryFilter } from "./HistoryFilter";
 import { HistoryTable } from "./HistoryTable";
 import type { AdminLists, WeeklyRange } from "./range";
@@ -73,6 +74,7 @@ export async function HistoryView({
     .sort((a, b) => a.label.localeCompare(b.label, "ko"));
   const clientFilter = sp.client === "other" ? "other" : byClient.has(sp.client ?? "") ? (sp.client as string) : "";
   const single = !!clientFilter && clientFilter !== "other";
+  const fixed = await loadFixedNotes(ctx, [...byClient.keys()]);
 
   const rows = buildHistoryRows({
     pms: data.pms,
@@ -84,6 +86,11 @@ export async function HistoryView({
     showMissing: sp.miss === "1" && clientFilter === "",
     query: sp.q ?? "",
   });
+
+  const looseNotes =
+    clientFilter === ""
+      ? notesOutsideTable({ clients: [...byClient].map(([id, v]) => ({ id, name: v.name })), notes: fixed.notes, rows, query: sp.q ?? "" })
+      : [];
 
   // 수정은 그 기록을 쓴 본인만(공동 담당자·관리자는 보기만). 기타 업무도 작성자 본인만.
   const mine = new Set((data.clientsByPm[user.id] ?? []).map((c) => c.id));
@@ -144,6 +151,9 @@ export async function HistoryView({
           scope={scope}
           rangeLabel={rangeLabel}
           counts={counts}
+          singleNote={single ? { clientId: clientFilter, note: fixed.notes[clientFilter] ?? null, canWrite: fixed.writableIds.includes(clientFilter) } : null}
+          groupNotes={single ? {} : fixed.notes}
+          looseNotes={looseNotes}
         />
       )}
     </div>

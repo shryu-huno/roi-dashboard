@@ -5,6 +5,7 @@ import { getRlsContext } from "@/lib/context";
 import { parsePeriodParams, PERIOD_OPTIONS_WITH_QUARTERS } from "@/lib/period";
 import { getClientDetail, getClientProjectBreakdown, getClientTaskMatrix } from "@/lib/data/metrics";
 import { loadClientHistoryShares } from "@/lib/data/weekly-share";
+import { loadFixedNotes } from "@/lib/data/fixed-note";
 import { buildHistoryRows } from "@/lib/weekly-history";
 import { yearSpan } from "@/lib/clients/project-span";
 import { PeriodSpanBadge } from "@/components/clients/PeriodSpanBadge";
@@ -92,6 +93,7 @@ export default async function ClientDetailPage({
 
   if (tab === "history") {
     const shares = await loadClientHistoryShares(ctx, id);
+    const fixed = await loadFixedNotes(ctx, [id]);
     const weeks = [...new Set(shares.map((s) => s.weekStart))];
     const rows = buildHistoryRows({
       pms: [],
@@ -110,7 +112,7 @@ export default async function ClientDetailPage({
     return (
       <div>
         {header}
-        <p className="mb-4 text-xs text-[var(--color-muted)]">읽기 전용 · 작성·수정은 운영 관리 &gt; 주간 공유에서 할 수 있어요.</p>
+        <p className="mb-4 text-xs text-[var(--color-muted)]">주차별 기록은 읽기 전용 · 작성·수정은 운영 관리 &gt; 주간 공유에서 할 수 있어요.</p>
         <HistoryTable
           rows={pageRows}
           editableKeys={[]}
@@ -121,6 +123,7 @@ export default async function ClientDetailPage({
           scope={detail.client.name}
           rangeLabel="전체 기간"
           counts={{ shares: rows.length, others: 0, missing: 0 }}
+          singleNote={{ clientId: id, note: fixed.notes[id] ?? null, canWrite: fixed.writableIds.includes(id) }}
         />
         {totalPages > 1 && (
           <div className="mt-4 flex items-center justify-center gap-3 text-sm">

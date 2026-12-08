@@ -178,6 +178,29 @@ function stripOtherKeys({ authorId: _a, weekStart: _w, ...view }: HistoryOther):
   return view;
 }
 
+// ---- 고정메모 ---------------------------------------------------------------------------------
+
+/**
+ * 표에 일지 행이 없어 따로 보여 줄 고정메모의 고객사(이름순). 고정메모는 일지와 무관하게 보인다.
+ * 검색어가 있으면 고정메모 내용이나 고객사명에 맞는 것만 남긴다.
+ */
+export function notesOutsideTable(o: {
+  clients: ClientInfo[];
+  notes: Record<string, { content: string }>;
+  rows: ({ kind: "client"; clientId: string } | { kind: "other" })[];
+  query: string;
+}): ClientInfo[] {
+  const q = lc(o.query.trim());
+  const inTable = new Set(o.rows.flatMap((r) => (r.kind === "client" ? [r.clientId] : [])));
+  return o.clients
+    .filter((c) => {
+      const content = o.notes[c.id]?.content;
+      return !!content && !inTable.has(c.id) && lc(`${content}
+${c.name}`).includes(q);
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+}
+
 // ---- 복사용 텍스트 ----------------------------------------------------------------------------
 
 const oneLine = (s: string) => (s ? s.split("\n").join(" / ") : "-");
@@ -186,15 +209,17 @@ const oneLine = (s: string) => (s ? s.split("\n").join(" / ") : "-");
  * 지금 조회한 조건 그대로의 텍스트(메일·메신저 붙여넣기용). 미작성 행은 뺀다.
  * 주차는 구역 제목("■ 2026년 11월 2주차")에 한 번만 적고(여러 주면 최신 주부터 구역을 나눈다), 고객사 아래에는
  * 주차·작성자·작성 시간을 되풀이하지 않는다. 특이사항 없음은 "- 특이사항 없음" 한 줄.
+ * fixedNote: 고정메모가 있으면 제목 아래에 한 번만 넣는다(고객사 하나를 볼 때만 넘긴다).
  * grouped: 파트·PM 줄을 넣는다(관리자 보기). single: 고객사 줄을 생략한다(고객사 하나만 볼 때).
  */
 export function historyText(
   rows: HistoryRow[],
-  opt: { scope: string; rangeLabel: string; grouped: boolean; single?: boolean },
+  opt: { scope: string; rangeLabel: string; grouped: boolean; single?: boolean; fixedNote?: string },
 ): string {
   const items = rows.filter((r) => r.kind === "other" || r.share);
   const weeks = [...new Set(items.map((r) => r.weekStart))].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
   let t = `[주간공유] ${opt.scope} · ${opt.rangeLabel}\n`;
+  if (opt.fixedNote) t += `\n[고정메모]\n${opt.fixedNote}\n`;
 
   for (const week of weeks) {
     const m = weekMonth(week);

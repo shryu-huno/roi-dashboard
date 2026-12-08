@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  historyWeeks, buildHistoryRows, historyText,
+  historyWeeks, buildHistoryRows, historyText, notesOutsideTable,
   type HistoryOther, type HistoryShare,
 } from "@/lib/weekly-history";
 import type { WeeklyShareView } from "@/lib/data/weekly-share";
@@ -224,5 +224,47 @@ describe("historyText — 복사용 텍스트", () => {
     const text = historyText(rows, { scope: "A사", rangeLabel: "2026년 11월", grouped: false, single: true });
     expect(text).toContain("■ 2026년 11월 1주차\n- 이번주: 내용");
     expect(text).not.toContain("▸");
+  });
+});
+
+describe("historyText — 고정메모", () => {
+  const opt = { scope: "A사", rangeLabel: "전체 기간", grouped: false, single: true };
+
+  it("고정메모는 제목 바로 아래에 줄바꿈을 유지한 채 한 번만 넣는다", () => {
+    const rows = buildHistoryRows({
+      pms: [], clientsByPm: { x: [{ id: "a", name: "A사" }] }, others: [], weeks: ["2026-11-01", "2026-10-25"],
+      shares: ["2026-11-01", "2026-10-25"].map((weekStart) => ({
+        clientId: "a", weekStart, authorId: "p", version: 1, thisWeek: "내용", nextWeek: "", note: "", noSpecial: false,
+        createdByName: "p", updatedByName: "p", createdAt: "", updatedAt: "", editedAt: null,
+      })),
+      clientFilter: "a", showMissing: false, query: "",
+    });
+    const text = historyText(rows, { ...opt, fixedNote: "첫 줄\n둘째 줄" });
+    expect(text.startsWith("[주간공유] A사 · 전체 기간\n\n[고정메모]\n첫 줄\n둘째 줄\n\n■ ")).toBe(true);
+    expect(text.match(/\[고정메모\]/g)).toHaveLength(1);
+  });
+
+  it("고정메모가 비어 있으면 넣지 않는다", () => {
+    expect(historyText([], { ...opt, fixedNote: "" })).toBe(historyText([], opt));
+  });
+});
+
+describe("notesOutsideTable — 표에 일지 행이 없는 고객사의 고정메모", () => {
+  const clients = [{ id: "b", name: "B사" }, { id: "a", name: "A사" }, { id: "c", name: "C사" }];
+  const notes = { a: { content: "로그인 개선 요청(SSO)" }, b: { content: "월말 보고" }, c: { content: "" } };
+  const rowFor = (clientId: string) => ({ kind: "client" as const, clientId });
+  const ids = (rows: ReturnType<typeof rowFor>[], query = "") =>
+    notesOutsideTable({ clients, notes, rows, query }).map((c) => c.id);
+
+  it("일지가 없어도 내용 있는 고정메모는 이름순으로 모두 나온다", () => {
+    expect(ids([])).toEqual(["a", "b"]);
+  });
+  it("표에 이미 나오는 고객사는 뺀다", () => {
+    expect(ids([rowFor("a")])).toEqual(["b"]);
+  });
+  it("검색어는 고정메모 내용(대소문자 무관)과 고객사명에서 찾는다", () => {
+    expect(ids([], " sso ")).toEqual(["a"]);
+    expect(ids([], "B사")).toEqual(["b"]);
+    expect(ids([], "없는 말")).toEqual([]);
   });
 });
