@@ -12,13 +12,12 @@ import type { AdminLists, WeeklyRange } from "./range";
 export type HistoryParams = {
   ym?: string; // 월별 조회의 달 "YYYY-MM"
   mode?: string; // month | all | range
-  from?: string; // 기간 설정 시작일
-  to?: string; // 기간 설정 종료일
+  from?: string; // 기간 선택 시작일
+  to?: string; // 기간 선택 종료일
   part?: string; // (관리자) 파트
   pm?: string; // (관리자) PM, 비우면 전체
   client?: string; // 고객사 id | "other"(기타 업무) | 비우면 전체
   q?: string; // 검색어
-  miss?: string; // "1"이면 미작성 주차도 보기
 };
 
 const dateOnly = (s?: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s ?? "") ? (s as string) : "");
@@ -83,7 +82,6 @@ export async function HistoryView({
     others: data.others,
     weeks,
     clientFilter,
-    showMissing: sp.miss === "1" && clientFilter === "",
     query: sp.q ?? "",
   });
 
@@ -125,7 +123,6 @@ export async function HistoryView({
         to={to}
         today={today}
         q={sp.q ?? ""}
-        miss={sp.miss === "1"}
         clientFilter={clientFilter}
         clientOptions={clientOptions}
         admin={admin}
@@ -141,7 +138,7 @@ export async function HistoryView({
         </p>
       ) : (
         <HistoryTable
-          key={`${mode}|${ym.year}-${ym.month}|${from}|${to}|${clientFilter}|${sp.q ?? ""}|${sp.miss ?? ""}|${admin?.partId ?? ""}|${admin?.pmId ?? ""}`}
+          key={`${mode}|${ym.year}-${ym.month}|${from}|${to}|${clientFilter}|${sp.q ?? ""}|${admin?.partId ?? ""}|${admin?.pmId ?? ""}`}
           rows={rows}
           editableKeys={editableKeys}
           writableClientIds={writer ? [...mine] : []}
