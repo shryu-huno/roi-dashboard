@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { submitWeeklyAction } from "./actions";
 import { FixedNoteBox } from "./FixedNoteBox";
 import type { FixedNoteView } from "@/lib/data/fixed-note";
-import { describeShareStampLines } from "@/lib/weekly-share-view";
 import { historyText, type HistoryRow } from "@/lib/weekly-history";
 import { ymValue } from "@/lib/month-range";
 import { weekLabel, weekMonth, weekRange } from "@/lib/week";
@@ -24,9 +23,9 @@ const areaCls =
 
 // 열 폭(%). 고객사·PM 열 유무에 따라 합이 100이 되도록 세 가지 배치를 쓴다.
 function columnWidths(grouped: boolean, single: boolean): number[] {
-  if (grouped) return [9, 13, 9, 22, 22, 14, 11]; // PM · 고객사 · 주차 · 이번주 · 다음주 · 비고 · 작성
+  if (grouped) return [8, 18, 26, 26, 14, 8]; // PM · 고객사 · 이번주 · 다음주 · 비고 · 작성
   if (single) return [10, 28, 28, 18, 16]; // 주차 · 이번주 · 다음주 · 비고 · 작성
-  return [14, 10, 25, 25, 14, 12]; // 고객사 · 주차 · 이번주 · 다음주 · 비고 · 작성
+  return [19, 29, 29, 15, 8]; // 고객사 · 이번주 · 다음주 · 비고 · 작성
 }
 
 function sectionsOf(rows: HistoryRow[], single: string | null): { title: string; rows: HistoryRow[] }[] {
@@ -45,7 +44,7 @@ function sectionsOf(rows: HistoryRow[], single: string | null): { title: string;
 
 export function HistoryTable({
   rows, editableKeys, writableClientIds, grouped, single, section, scope, rangeLabel, counts,
-  singleNote = null, groupNotes = {}, looseNotes = [],
+  singleNote = null, memos = [],
 }: {
   rows: HistoryRow[];
   editableKeys: string[];
@@ -57,8 +56,7 @@ export function HistoryTable({
   rangeLabel: string;
   counts: { shares: number; others: number; missing: number };
   singleNote?: { clientId: string; note: FixedNoteView | null; canWrite: boolean } | null; // 고객사 하나를 볼 때의 고정메모
-  groupNotes?: Record<string, FixedNoteView>; // 여러 고객사를 볼 때의 고정메모(고객사 id별, 읽기 전용)
-  looseNotes?: { id: string; name: string }[]; // 표에 일지 행이 없는 고객사 — 고정메모를 따로 보여 준다
+  memos?: { clientId: string; name: string; note: FixedNoteView; canWrite: boolean }[]; // 여러 고객사를 볼 때 표 위에 모아 보여 주는 고정메모
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -76,7 +74,9 @@ export function HistoryTable({
   const [modal, setModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
-  const [openNotes, setOpenNotes] = useState<string[]>([]); // 펼친 고정메모(구역|PM/고객사)
+  const [memoListOpen, setMemoListOpen] = useState(memos.length <= 5); // 많으면 접은 채 시작
+  const [focus, setFocus] = useState({ clientId: "", n: 0 }); // 표의 [메모]로 고른 고객사
+  const memoClients = new Set(memos.map((m) => m.clientId));
   const editable = new Set(editableKeys);
   const writable = new Set(writableClientIds);
 
@@ -85,6 +85,12 @@ export function HistoryTable({
     if (!o) return r;
     return r.kind === "client" ? { ...r, share: o as WeeklyShareView } : { ...r, other: o as OtherWorkView };
   });
+
+  function showMemo(clientId: string) {
+    setMemoListOpen(true);
+    setFocus((f) => ({ clientId, n: f.n + 1 }));
+    requestAnimationFrame(() => document.getElementById(`memo-${clientId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  }
 
   function startEdit(r: HistoryRow) {
     const src = r.kind === "client" ? r.share! : r.other;
@@ -115,7 +121,7 @@ export function HistoryTable({
           return;
         }
         if (res.rejected.length) {
-          setMsg("이미 제출한 내용을 모두 비울 수는 없어요. 내용을 입력하거나 '특이사항 없음'을 선택해 주세요.");
+          setMsg("이미 제출한 내용을 모두 비울 수는 없어요. 내용을 입력해 주세요.");
           return;
         }
         const cur = res.current[r.clientId];
@@ -147,7 +153,7 @@ export function HistoryTable({
     setTimeout(() => setToast(null), 3000);
   }
 
-  const cols = (grouped ? 2 : single ? 0 : 1) + 5;
+  const cols = (grouped ? 2 : single ? 0 : 1) + (single ? 5 : 4); // 주차 열은 고객사 하나를 볼 때만
   const sections = sectionsOf(view, section);
 
   return (
@@ -157,7 +163,6 @@ export function HistoryTable({
           <span>
             <b className="text-[var(--color-fg)]">{scope}</b> · {rangeLabel}
           </span>
-          {singleNote && <FixedNoteBox key={singleNote.clientId} {...singleNote} defaultOpen={false} />}
           <span>주간공유 <b className="text-[var(--color-fg)]">{counts.shares}</b>건</span>
           {counts.others > 0 && <span>기타 업무 <b className="text-[var(--color-fg)]">{counts.others}</b>건</span>}
           {single && <span>미작성 <b className="text-[var(--color-fg)]">{counts.missing}</b>주</span>}
@@ -170,18 +175,39 @@ export function HistoryTable({
         >
           텍스트로 복사
         </button>
+        {/* 고정메모는 첫 줄(요약·복사 버튼) 아래에서 카드 폭을 다 쓴다(상자 쪽이 order-last basis-full) */}
+        {singleNote && <FixedNoteBox key={singleNote.clientId} {...singleNote} defaultOpen={false} />}
       </div>
 
       {msg && <p role="status" className="rounded-[10px] border border-[var(--color-danger)] px-4 py-2 text-sm text-[var(--color-danger)]">{msg}</p>}
 
-      {looseNotes.length > 0 && (
-        <section className="overflow-hidden rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]">
-          {looseNotes.map((c) => (
-            <div key={c.id} className="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] px-5 py-3 text-sm last:border-b-0">
-              <b className="basis-full">{c.name}</b>
-              <FixedNoteBox clientId={c.id} note={groupNotes[c.id]} canWrite={false} defaultOpen={false} />
-            </div>
-          ))}
+      {memos.length > 0 && (
+        <section className="rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]">
+          <button
+            type="button"
+            aria-expanded={memoListOpen}
+            onClick={() => setMemoListOpen((v) => !v)}
+            className="flex w-full items-center gap-2 px-5 py-3 text-left text-sm font-semibold"
+          >
+            <span className="text-[var(--color-primary)]">{memoListOpen ? "▾" : "▸"}</span>
+            고정메모 {memos.length}곳
+          </button>
+          {/* 접어도 지우지 않고 숨긴다(작성 중인 메모 유지, [메모]로 바로 이동) */}
+          <div className={memoListOpen ? "flex flex-col gap-2 px-4 pb-4" : "hidden"}>
+            {memos.map((m) => (
+              <div key={m.clientId} id={`memo-${m.clientId}`}>
+                <FixedNoteBox
+                  clientId={m.clientId}
+                  note={m.note}
+                  canWrite={m.canWrite}
+                  title={`${m.name} 고정메모`}
+                  barLabel={m.name}
+                  openSignal={focus.clientId === m.clientId ? focus.n : 0}
+                  defaultOpen={false}
+                />
+              </div>
+            ))}
+          </div>
         </section>
       )}
 
@@ -192,9 +218,22 @@ export function HistoryTable({
       ) : (
         sections.map((sec) => {
           let lastPart: string | null = null;
-          let lastPm: string | null = null;
           let lastGroup = "";
           let lastWeek = "";
+          // 여러 고객사를 볼 때는 주차(최신순)로 묶는다. 같은 주 안의 PM→고객사 순서는 유지된다(안정 정렬).
+          const secRows = single ? sec.rows : [...sec.rows].sort((a, b) => b.weekStart.localeCompare(a.weekStart));
+          // PM 칸 병합: 같은 주·같은 PM의 이어지는 행을 첫 행 하나로 합친다.
+          const pmSpans = new Map<string, number>();
+          let spanHead: HistoryRow | null = null;
+          for (const r of secRows) {
+            if (!grouped || !r.pmId) continue;
+            if (spanHead && spanHead.pmId === r.pmId && spanHead.weekStart === r.weekStart) {
+              pmSpans.set(spanHead.key, pmSpans.get(spanHead.key)! + 1);
+            } else {
+              spanHead = r;
+              pmSpans.set(r.key, 1);
+            }
+          }
           return (
             <section key={sec.title} className="overflow-hidden rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]">
               <div className="border-b border-[var(--color-border)] px-5 py-3">
@@ -211,7 +250,7 @@ export function HistoryTable({
                     <tr className="border-b border-[var(--color-border)]">
                       {grouped && <th className={thCls}>PM</th>}
                       {!single && <th className={thCls}>고객사</th>}
-                      <th className={thCls}>주차</th>
+                      {single && <th className={thCls}>주차</th>}
                       <th className={thCls}>이번주</th>
                       <th className={thCls}>다음주</th>
                       <th className={thCls}>비고</th>
@@ -219,27 +258,24 @@ export function HistoryTable({
                     </tr>
                   </thead>
                   <tbody>
-                    {sec.rows.map((r) => {
+                    {secRows.map((r) => {
+                      const showWeekRow = !single && r.weekStart !== lastWeek;
+                      if (showWeekRow) {
+                        lastPart = null;
+                        lastGroup = "";
+                      }
                       const showPart = grouped && r.pmId && (r.partName ?? "파트 미지정") !== lastPart;
                       if (showPart) {
                         lastPart = r.partName ?? "파트 미지정";
-                        lastPm = null;
                         lastGroup = "";
                       }
-                      const showPm = grouped && r.pmId && r.pmId !== lastPm;
-                      if (showPm) {
-                        lastPm = r.pmId;
-                        lastGroup = "";
-                      }
+                      const pmSpan = pmSpans.get(r.key); // 병합 칸의 첫 행에만 값이 있다
                       const group = `${r.pmId ?? "-"}/${r.kind === "client" ? r.clientId : "other"}`;
                       const showGroup = !single && group !== lastGroup;
                       lastGroup = group;
-                      const groupNote = showGroup && r.kind === "client" && groupNotes[r.clientId]?.content ? groupNotes[r.clientId] : null;
-                      const noteKey = `${sec.title}|${group}`;
-                      const noteOpen = !!groupNote && openNotes.includes(noteKey);
 
                       // 고객사 하나를 볼 때 같은 주에 작성자별 행이 이어지면 주차는 첫 행에만 적는다.
-                      const showWeek = !single || r.weekStart !== lastWeek;
+                      const showWeek = r.weekStart !== lastWeek;
                       lastWeek = r.weekStart;
                       const isEditing = editing === r.key;
                       const src = r.kind === "client" ? r.share : r.other;
@@ -247,22 +283,23 @@ export function HistoryTable({
                       const noSpecial = r.kind === "client" && !!r.share?.noSpecial;
                       return (
                         <Fragment key={r.key}>
+                          {showWeekRow && (
+                            <tr className="border-b border-[var(--color-border)] bg-[var(--color-hover)]">
+                              <td colSpan={cols} className="px-5 py-2 text-sm">
+                                <b className="font-bold text-[var(--color-primary)]">{weekLabel(r.weekStart)}</b>
+                                <span className="ml-2 text-xs text-[var(--color-muted)]">{weekRange(r.weekStart)}</span>
+                              </td>
+                            </tr>
+                          )}
                           {showPart && (
                             <tr className="bg-[var(--color-bg)]">
                               <td colSpan={cols} className="px-3 py-2 text-sm font-bold">{r.partName ?? "파트 미지정"}</td>
                             </tr>
                           )}
-                          {noteOpen && r.kind === "client" && (
-                            <tr>
-                              <td colSpan={cols} className="px-3 pt-3">
-                                <FixedNoteBox clientId={r.clientId} note={groupNote} canWrite={false} toggle={false} title={`${r.clientName} 고정메모`} />
-                              </td>
-                            </tr>
-                          )}
                           <tr className={`border-b border-[var(--color-border)] ${missing ? "text-[var(--color-muted)]" : ""}`}>
-                            {grouped && <td className={`${tdCls} font-bold`}>{showPm ? r.pmName : ""}</td>}
+                            {grouped && pmSpan && <td rowSpan={pmSpan} className={`${tdCls} font-bold`}>{r.pmName}</td>}
                             {!single && (
-                              <td className={`${tdCls} font-semibold`}>
+                              <td className={`${tdCls} break-keep font-semibold`}>
                                 {showGroup ? (
                                   r.kind === "client" ? (
                                     r.clientName
@@ -272,29 +309,24 @@ export function HistoryTable({
                                 ) : (
                                   ""
                                 )}
-                                {groupNote && (
+                                {showGroup && r.kind === "client" && memoClients.has(r.clientId) && (
                                   <button
                                     type="button"
-                                    aria-expanded={noteOpen}
-                                    onClick={() => setOpenNotes((o) => (o.includes(noteKey) ? o.filter((k) => k !== noteKey) : [...o, noteKey]))}
-                                    className="mx-auto mt-1 block rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--color-primary)]"
+                                    aria-label={`${r.clientName} 고정메모 보기`}
+                                    onClick={() => showMemo(r.clientId)}
+                                    className="ml-1.5 whitespace-nowrap rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[var(--color-primary)]"
                                   >
-                                    고정메모 {noteOpen ? "접기" : "펼치기"}
+                                    메모
                                   </button>
                                 )}
                               </td>
                             )}
-                            <td className={tdCls}>
-                              {showWeek && <b className="block font-semibold">{weekLabel(r.weekStart)}</b>}
-                              {showWeek && <span className="text-xs text-[var(--color-muted)]">{weekRange(r.weekStart)}</span>}
-                              {r.kind === "other" && r.other.tags.length > 0 && (
-                                <div className="mt-1 flex flex-wrap justify-center gap-1">
-                                  {r.other.tags.map((t) => (
-                                    <span key={t} className="rounded bg-[var(--color-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--color-muted)]">{t}</span>
-                                  ))}
-                                </div>
-                              )}
-                            </td>
+                            {single && (
+                              <td className={tdCls}>
+                                {showWeek && <b className="block font-semibold">{weekLabel(r.weekStart)}</b>}
+                                {showWeek && <span className="text-xs text-[var(--color-muted)]">{weekRange(r.weekStart)}</span>}
+                              </td>
+                            )}
 
                             {missing ? (
                               <td colSpan={3} className={`${tdCls} text-[var(--color-muted)]`}>이 주차는 아직 작성하지 않았어요.</td>
@@ -305,7 +337,6 @@ export function HistoryTable({
                                     <textarea
                                       aria-label={f === "thisWeek" ? "이번주" : f === "nextWeek" ? "다음주" : "비고"}
                                       value={draft[f]}
-                                      disabled={draft.noSpecial}
                                       onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value, ...(e.target.value.trim() ? { noSpecial: false } : {}) }))}
                                       className={areaCls}
                                     />
@@ -322,7 +353,21 @@ export function HistoryTable({
                               <>
                                 <td className={txtCls}>{src!.thisWeek || "—"}</td>
                                 <td className={txtCls}>{src!.nextWeek || "—"}</td>
-                                <td className={txtCls}>{src!.note || "—"}</td>
+                                <td className={txtCls}>
+                                  {/* 기타 업무의 구분 태그는 비고 칸 위쪽에 */}
+                                  {r.kind === "other" && r.other.tags.length > 0 ? (
+                                    <>
+                                      <div className="flex flex-wrap gap-1">
+                                        {r.other.tags.map((t) => (
+                                          <span key={t} className="rounded bg-[var(--color-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--color-muted)]">{t}</span>
+                                        ))}
+                                      </div>
+                                      {src!.note}
+                                    </>
+                                  ) : (
+                                    src!.note || "—"
+                                  )}
+                                </td>
                               </>
                             )}
 
@@ -343,13 +388,7 @@ export function HistoryTable({
                                 </>
                               ) : isEditing ? (
                                 <div className="flex flex-col items-center gap-2">
-                                  {r.kind === "client" && (
-                                    <label className="inline-flex select-none items-center gap-1.5 text-xs text-[var(--color-muted)]">
-                                      <input type="checkbox" checked={draft.noSpecial} onChange={(e) => setDraft((d) => ({ ...d, noSpecial: e.target.checked }))} />
-                                      특이사항 없음
-                                    </label>
-                                  )}
-                                  <div className="flex gap-2">
+                                  <div className="flex flex-wrap justify-center gap-2">
                                     <button type="button" disabled={pending} onClick={() => save(r)} className="rounded bg-[var(--color-primary)] px-3 py-1.5 text-xs text-white disabled:opacity-60">
                                       {pending ? "저장 중…" : "저장"}
                                     </button>
@@ -360,17 +399,12 @@ export function HistoryTable({
                                 </div>
                               ) : (
                                 <>
-                                  {/* 작성자 / 작성 시각 / (수정 정보) 줄로 나누고, 그 아래에 수정 버튼 */}
-                                  <div className="flex flex-col gap-0.5 text-xs leading-snug text-[var(--color-muted)]">
-                                    {(r.kind === "client"
-                                      ? describeShareStampLines(r.share!)
-                                      : describeShareStampLines({ createdByName: r.pmName, updatedByName: r.pmName, createdAt: r.other.createdAt, editedAt: r.other.editedAt })
-                                    ).map((line, i) => (
-                                      <span key={i} className={i === 0 ? "text-sm font-medium text-[var(--color-fg)]" : ""}>{line}</span>
-                                    ))}
-                                  </div>
+                                  {/* 고객사 하나를 볼 때는 PM·고객사 열이 없어 작성자 이름으로 행을 구분한다 */}
+                                  {single && r.kind === "client" && (
+                                    <span className="block text-sm font-medium">{r.share!.createdByName ?? "(삭제된 사용자)"}</span>
+                                  )}
                                   {editable.has(r.key) && (
-                                    <button type="button" onClick={() => startEdit(r)} className="mt-1 text-sm font-medium text-[var(--color-primary)]">
+                                    <button type="button" onClick={() => startEdit(r)} className="text-sm font-medium text-[var(--color-primary)]">
                                       수정
                                     </button>
                                   )}

@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { ymValue, type Ym } from "@/lib/month-range";
 import { YearMonthControls } from "./YearMonthControls";
-import { FIELD } from "./filter-style";
+import { SelectDropdown } from "@/components/SelectDropdown";
+import { DROPDOWN_BUTTON, FIELD } from "./filter-style";
 
 export type WeekChip = {
   key: string; // 그 주 일요일
@@ -13,8 +14,6 @@ export type WeekChip = {
   future: boolean; // 아직 오지 않은 주(선택 불가)
 };
 
-const selectCls =
-  "h-[38px] rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-fg)] outline-none focus:border-[var(--color-primary)]";
 const statusMark: Record<WeekChip["status"], string> = {
   done: "●", // 담당 고객사 전부 제출
   part: "◐", // 일부 제출
@@ -53,20 +52,21 @@ export function WeeklyFilter({
       <div className="flex flex-wrap items-end gap-4">
         <YearMonthControls ym={ym} minYm={minYm} maxYm={maxYm} onChange={(target) => go({ ym: target, week: "" })} />
 
-        <label className={FIELD}>
+        <div className={FIELD}>
           주차
-          <select
-            className={`mt-1.5 w-60 ${selectCls}`}
-            value={selectedWeek}
-            onChange={(e) => go({ week: e.target.value })}
-          >
-            {weeks.map((w) => (
-              <option key={w.key} value={w.key} disabled={w.future}>
-                {`${statusMark[w.future ? "none" : w.status]} ${chipLabel(w.label, ym.month)}  ${w.range}`}
-              </option>
-            ))}
-          </select>
-        </label>
+          <SelectDropdown
+            ariaLabel="주차"
+            className="mt-1.5 w-60"
+            buttonClassName={DROPDOWN_BUTTON}
+            defaultValue={selectedWeek}
+            options={weeks.map((w) => ({
+              value: w.key,
+              label: `${statusMark[w.future ? "none" : w.status]} ${chipLabel(w.label, ym.month)}  ${w.range}`,
+              disabled: w.future,
+            }))}
+            onChange={(v) => go({ week: v })}
+          />
+        </div>
       </div>
     </div>
   );
