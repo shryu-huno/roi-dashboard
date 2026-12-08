@@ -3,7 +3,7 @@ import type { RlsContext } from "@/lib/rls";
 import { kstToday } from "@/lib/week";
 import { loadWeeklyHistory, type WeeklyHistoryData } from "@/lib/data/weekly-share";
 import { loadFixedNotes } from "@/lib/data/fixed-note";
-import { buildHistoryRows, historyWeeks, notesOutsideTable, type HistoryMode } from "@/lib/weekly-history";
+import { buildHistoryRows, historyWeeks, notesForPanel, type HistoryMode } from "@/lib/weekly-history";
 import { HistoryFilter } from "./HistoryFilter";
 import { HistoryTable } from "./HistoryTable";
 import type { AdminLists, WeeklyRange } from "./range";
@@ -58,18 +58,10 @@ export async function HistoryView({
   const empty: WeeklyHistoryData = { pms: [], clientsByPm: {}, shares: [], others: [] };
   const data = pmIds.length && weeks.length ? await loadWeeklyHistory(ctx, { pmIds, weeks }) : empty;
 
-  // 고객사 선택 목록: 조회 대상 PM들의 담당 고객사(관리자에게는 담당 PM 이름을 붙인다)
-  const pmName = new Map(data.pms.map((p) => [p.id, p.name]));
-  const byClient = new Map<string, { name: string; pms: string[] }>();
-  for (const [pmId, cs] of Object.entries(data.clientsByPm)) {
-    for (const c of cs) {
-      const e = byClient.get(c.id) ?? { name: c.name, pms: [] };
-      e.pms.push(pmName.get(pmId) ?? "");
-      byClient.set(c.id, e);
-    }
-  }
-  const clientOptions = [...byClient.entries()]
-    .map(([id, v]) => ({ id, label: !showMembers ? v.name : `${v.name} · ${v.pms.sort().join(", ")}` }))
+  // 고객사 선택 목록: 조회 대상 PM들의 담당 고객사
+  const byClient = new Map(Object.values(data.clientsByPm).flat().map((c) => [c.id, c.name]));
+  const clientOptions = [...byClient]
+    .map(([id, label]) => ({ id, label }))
     .sort((a, b) => a.label.localeCompare(b.label, "ko"));
   const clientFilter = sp.client === "other" ? "other" : byClient.has(sp.client ?? "") ? (sp.client as string) : "";
   const single = !!clientFilter && clientFilter !== "other";
@@ -85,9 +77,12 @@ export async function HistoryView({
     query: sp.q ?? "",
   });
 
-  const looseNotes =
+  // 표 위에 모아 보여 주는 고정메모(여러 고객사를 볼 때만. 고객사 하나를 볼 때는 요약 줄에 있다)
+  const memos =
     clientFilter === ""
-      ? notesOutsideTable({ clients: [...byClient].map(([id, v]) => ({ id, name: v.name })), notes: fixed.notes, rows, query: sp.q ?? "" })
+      ? notesForPanel({ clients: [...byClient].map(([id, name]) => ({ id, name })), notes: fixed.notes, rows, query: sp.q ?? "" }).map(
+          (c) => ({ clientId: c.id, name: c.name, note: fixed.notes[c.id], canWrite: fixed.writableIds.includes(c.id) }),
+        )
       : [];
 
   // 수정은 그 기록을 쓴 본인만(공동 담당자·관리자는 보기만). 기타 업무도 작성자 본인만.
@@ -105,7 +100,7 @@ export async function HistoryView({
   const fmt = (s: string) => (s ? s.replace(/-/g, ".") : "…");
   const rangeLabel = mode === "month" ? `${ym.year}년 ${ym.month}월` : mode === "all" ? "전체 기간" : `${fmt(from)} – ${fmt(to)}`;
   const scope = single
-    ? clientOptions.find((c) => c.id === clientFilter)?.label.split(" · ")[0] ?? ""
+    ? byClient.get(clientFilter) ?? ""
     : clientFilter === "other"
       ? `기타 업무 · 담당자 ${data.pms.length}명`
       : !showMembers
@@ -149,8 +144,7 @@ export async function HistoryView({
           rangeLabel={rangeLabel}
           counts={counts}
           singleNote={single ? { clientId: clientFilter, note: fixed.notes[clientFilter] ?? null, canWrite: fixed.writableIds.includes(clientFilter) } : null}
-          groupNotes={single ? {} : fixed.notes}
-          looseNotes={looseNotes}
+          memos={memos}
         />
       )}
     </div>

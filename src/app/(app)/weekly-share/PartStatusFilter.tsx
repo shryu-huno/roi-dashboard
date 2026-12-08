@@ -4,10 +4,9 @@ import { useRouter } from "next/navigation";
 import type { Ym } from "@/lib/month-range";
 import type { StatusMode } from "@/lib/part-status-period";
 import { YearMonthControls } from "./YearMonthControls";
-import { FIELD } from "./filter-style";
+import { SelectDropdown } from "@/components/SelectDropdown";
+import { DROPDOWN_BUTTON, FIELD } from "./filter-style";
 
-const selectCls =
-  "h-[38px] rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-fg)] outline-none focus:border-[var(--color-primary)]";
 const MODES: { value: StatusMode; label: string }[] = [
   { value: "all", label: "전체" },
   { value: "month", label: "월별" },
@@ -52,15 +51,17 @@ export function PartStatusFilter({
     <div className="rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
       <div className="flex flex-wrap items-end gap-4">
         {!partFixed && (
-          <label className={FIELD}>
+          <div className={FIELD}>
             파트
-            <select className={`mt-1.5 w-36 ${selectCls}`} value={partId} onChange={(e) => go({ part: e.target.value })}>
-              <option value="">전체</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>{g.name}</option>
-              ))}
-            </select>
-          </label>
+            <SelectDropdown
+              ariaLabel="파트"
+              className="mt-1.5 w-36"
+              buttonClassName={DROPDOWN_BUTTON}
+              defaultValue={partId}
+              options={[{ value: "", label: "전체" }, ...groups.map((g) => ({ value: g.id, label: g.name }))]}
+              onChange={(v) => go({ part: v })}
+            />
+          </div>
         )}
 
         <div className={FIELD}>

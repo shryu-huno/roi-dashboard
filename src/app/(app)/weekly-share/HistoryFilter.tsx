@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { ymValue, type Ym } from "@/lib/month-range";
 import type { HistoryMode } from "@/lib/weekly-history";
 import { YearMonthControls } from "./YearMonthControls";
-import { FIELD } from "./filter-style";
+import { SelectDropdown } from "@/components/SelectDropdown";
+import { DROPDOWN_BUTTON, FIELD } from "./filter-style";
 
 type Admin = {
   parts: { id: string; name: string }[];
@@ -72,38 +73,43 @@ export function HistoryFilter({
         {admin && (
           <>
             {!partFixed && (
-              <label className={FIELD}>
+              <div className={FIELD}>
                 파트
-                <select className={`mt-1.5 w-32 ${selectCls}`} value={admin.partId} onChange={(e) => go({ part: e.target.value, pm: "", client: "" })}>
-                  <option value="">전체</option>
-                  {admin.parts.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
-              </label>
+                <SelectDropdown
+                  ariaLabel="파트"
+                  className="mt-1.5 w-24"
+                  buttonClassName={DROPDOWN_BUTTON}
+                  defaultValue={admin.partId}
+                  options={[{ value: "", label: "전체" }, ...admin.parts.map((p) => ({ value: p.id, label: p.name }))]}
+                  onChange={(v) => go({ part: v, pm: "", client: "" })}
+                />
+              </div>
             )}
-            <label className={FIELD}>
+            <div className={FIELD}>
               담당자
-              <select className={`mt-1.5 w-36 ${selectCls}`} value={admin.pmId} onChange={(e) => go({ pm: e.target.value, client: "" })}>
-                <option value="">전체</option>
-                {visiblePms.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
-            </label>
+              <SelectDropdown
+                ariaLabel="담당자"
+                className="mt-1.5 w-28"
+                buttonClassName={DROPDOWN_BUTTON}
+                defaultValue={admin.pmId}
+                options={[{ value: "", label: "전체" }, ...visiblePms.map((p) => ({ value: p.id, label: p.name }))]}
+                onChange={(v) => go({ pm: v, client: "" })}
+              />
+            </div>
           </>
         )}
 
-        <label className={FIELD}>
+        <div className={FIELD}>
           고객사
-          <select className={`mt-1.5 w-56 ${selectCls}`} value={clientFilter} onChange={(e) => go({ client: e.target.value })}>
-            <option value="">전체</option>
-            <option value="other">기타 업무</option>
-            {clientOptions.map((c) => (
-              <option key={c.id} value={c.id}>{c.label}</option>
-            ))}
-          </select>
-        </label>
+          <SelectDropdown
+            ariaLabel="고객사"
+            className="mt-1.5 w-80"
+            buttonClassName={DROPDOWN_BUTTON}
+            defaultValue={clientFilter}
+            options={[{ value: "", label: "전체" }, { value: "other", label: "기타 업무" }, ...clientOptions.map((c) => ({ value: c.id, label: c.label }))]}
+            onChange={(v) => go({ client: v })}
+          />
+        </div>
 
         <div className={FIELD}>
           기간
