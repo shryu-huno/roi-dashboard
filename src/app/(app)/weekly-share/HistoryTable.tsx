@@ -20,6 +20,8 @@ const tdCls = "px-3 py-3 text-center align-middle break-words";
 const txtCls = "px-3 py-3 text-left align-middle break-words whitespace-pre-line leading-relaxed";
 const areaCls =
   "min-h-[84px] w-full min-w-0 resize-y rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm leading-relaxed outline-none focus:border-[var(--color-primary)] disabled:bg-[var(--color-bg)]";
+// 빈칸 표시는 왼쪽 정렬 칸 안에서도 가운데에 둔다.
+const dash = <span className="block text-center">—</span>;
 
 // 열 폭(%). 고객사·PM 열 유무에 따라 합이 100이 되도록 세 가지 배치를 쓴다.
 function columnWidths(grouped: boolean, single: boolean): number[] {
@@ -346,13 +348,13 @@ export function HistoryTable({
                             ) : noSpecial ? (
                               <>
                                 <td className={txtCls}><span className="text-[var(--color-muted)]">특이사항 없음</span></td>
-                                <td className={txtCls}>—</td>
-                                <td className={txtCls}>—</td>
+                                <td className={txtCls}>{dash}</td>
+                                <td className={txtCls}>{dash}</td>
                               </>
                             ) : (
                               <>
-                                <td className={txtCls}>{src!.thisWeek || "—"}</td>
-                                <td className={txtCls}>{src!.nextWeek || "—"}</td>
+                                <td className={txtCls}>{src!.thisWeek || dash}</td>
+                                <td className={txtCls}>{src!.nextWeek || dash}</td>
                                 <td className={txtCls}>
                                   {/* 기타 업무의 구분 태그는 비고 칸 위쪽에 */}
                                   {r.kind === "other" && r.other.tags.length > 0 ? (
@@ -365,7 +367,7 @@ export function HistoryTable({
                                       {src!.note}
                                     </>
                                   ) : (
-                                    src!.note || "—"
+                                    src!.note || dash
                                   )}
                                 </td>
                               </>
