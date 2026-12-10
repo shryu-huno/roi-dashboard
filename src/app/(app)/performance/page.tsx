@@ -111,10 +111,14 @@ export default async function PerformancePage({
               <tr className="font-medium">
                 <td className="py-2">합계</td>
                 <td className="text-right">{tasks.reduce((s, t) => s + (totalsByTask.get(t.id)?.totalCount ?? 0), 0).toLocaleString("ko-KR")}</td>
-                <td className="text-right">—</td>
+                <td className="text-right">{tasks.reduce((s, t) => s + (t.contractCount ?? 0), 0).toLocaleString("ko-KR")}</td>
                 <td className="text-right">{tasks.reduce((s, t) => s + (totalsByTask.get(t.id)?.totalAmount ?? 0), 0).toLocaleString("ko-KR")}</td>
                 <td className="text-right">{tasks.reduce((s, t) => s + (t.contractAmount ?? 0), 0).toLocaleString("ko-KR")}</td>
-                <td className="text-right">—</td>
+                <td className="text-right">{(() => {
+                  const amt = tasks.reduce((s, t) => s + (totalsByTask.get(t.id)?.totalAmount ?? 0), 0);
+                  const con = tasks.reduce((s, t) => s + (t.contractAmount ?? 0), 0);
+                  return con ? `${Math.round((amt / con) * 100)}%` : "—";
+                })()}</td>
               </tr>
             </tfoot>
           </table>
