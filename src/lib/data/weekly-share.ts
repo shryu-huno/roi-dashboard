@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { withRLS, type RlsContext } from "@/lib/rls";
 import { canWriteWeeklyShare } from "@/lib/auth/rbac";
+import { inContract, type ContractPeriod } from "@/lib/clients/contract-period";
 import type { HistoryOther, HistoryShare } from "@/lib/weekly-history";
 
 // ---- 입력/결과 타입 ---------------------------------------------------------------
@@ -77,6 +78,8 @@ const toDate = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`);
 const ymdOf = (d: Date) => d.toISOString().slice(0, 10);
 
 const nameSelect = { select: { name: true, email: true } } as const;
+// 계약기간 판단에 쓰는 프로젝트(보관된 것은 제외).
+const periodSelect = { where: { deletedAt: null }, select: { contractStart: true, contractEnd: true } } as const;
 type ShareRow = Prisma.WeeklyShareGetPayload<{ include: { createdBy: typeof nameSelect; updatedBy: typeof nameSelect } }>;
 const shareInclude = { createdBy: nameSelect, updatedBy: nameSelect } as const;
 const displayName = (u: { name: string | null; email: string } | null) => (u ? u.name ?? u.email : null);
@@ -290,10 +293,12 @@ export type WeeklyBatchData = {
   clients: WeeklyBatchClient[];
   other: OtherWorkView | null;
   weekStatus: Record<string, number>; // 주(일요일) → 누군가 한 명이라도 쓴 고객사 수(주차 칩의 진행 점)
+  weekTotal: Record<string, number>; // 주(일요일) → 그 주에 보여 주는 고객사 수
 };
 
 /**
- * 한 PM의 담당 고객사 전체와 그 주의 기록을 한 번에 읽는다. 조회 범위는 RLS가 정한다.
+ * 한 PM의 담당 고객사와 그 주의 기록을 한 번에 읽는다. 조회 범위는 RLS가 정한다.
+ * 그 주에 계약 중인 고객사만 보여 주되, 이미 기록이 있으면 계약기간 밖이어도 보여 준다.
  * 편집 대상(share)은 이 PM이 쓴 기록뿐이고, 같은 고객사를 함께 맡은 다른 담당자의 기록은 coShares로 읽기 전용 제공한다.
  */
 export function loadWeeklyBatch(
@@ -303,7 +308,7 @@ export function loadWeeklyBatch(
   return withRLS(ctx, async (tx) => {
     const assignments = await tx.clientManager.findMany({
       where: { userId: p.pmId, client: { deletedAt: null } },
-      select: { client: { select: { id: true, name: true } } },
+      select: { client: { select: { id: true, name: true, projects: periodSelect } } },
     });
     const clients = assignments.map((a) => a.client).sort((a, b) => a.name.localeCompare(b.name, "ko"));
     const ids = clients.map((c) => c.id);
@@ -322,8 +327,11 @@ export function loadWeeklyBatch(
       }),
       tx.weeklyOtherWork.findUnique({ where: { weekStart_authorId: { weekStart, authorId: p.pmId } } }),
     ]);
+    const written = new Set(grouped.map((r) => `${r.clientId}|${ymdOf(r.weekStart)}`));
+    const shownIn = (c: { id: string; projects: ContractPeriod[] }, week: string) =>
+      inContract(c.projects, week) || written.has(`${c.id}|${week}`);
     return {
-      clients: clients.map((c) => {
+      clients: clients.filter((c) => shownIn(c, p.weekStart)).map((c) => {
         const ofClient = shares.filter((r) => r.clientId === c.id);
         const mine = ofClient.filter((r) => r.createdById === p.pmId);
         const cur = mine.find((r) => ymdOf(r.weekStart) === p.weekStart);
@@ -342,6 +350,7 @@ export function loadWeeklyBatch(
       }),
       other: other ? toOtherView(other) : null,
       weekStatus: weekStatusOf(grouped),
+      weekTotal: Object.fromEntries(p.weeks.map((w) => [w, clients.filter((c) => shownIn(c, w)).length])),
     };
   });
 }
@@ -368,13 +377,14 @@ export function earliestWeekStart(ctx: RlsContext): Promise<string | null> {
 
 export type WeeklyHistoryData = {
   pms: { id: string; name: string; partName: string | null }[]; // 파트 순서 → 이름순
-  clientsByPm: Record<string, { id: string; name: string }[]>; // 공동 담당 고객사는 담당 PM 모두에게 들어간다
+  clientsByPm: Record<string, { id: string; name: string; projects: ContractPeriod[] }[]>; // 공동 담당 고객사는 담당 PM 모두에게 들어간다
   shares: HistoryShare[]; // 담당자별 기록(공동 담당 고객사는 같은 주에 여러 건)
   others: HistoryOther[];
 };
 
 /**
  * 선택한 PM들의 담당 고객사와, 조회한 주(일요일 키)의 주간 공유·기타 업무 기록을 한 번에 읽는다.
+ * 고객사는 조회한 주 중 하나라도 계약 중이거나 기록이 있는 곳만 돌려준다.
  * 조회 범위는 RLS가 정한다(PM은 본인 담당, 팀 관리자는 자기 팀, 최고관리자는 전체).
  * 행 구성·정렬·검색은 순수 함수(lib/weekly-history.ts)가 맡는다.
  */
@@ -391,10 +401,8 @@ export function loadWeeklyHistory(ctx: RlsContext, p: { pmIds: string[]; weeks: 
 
     const assignments = await tx.clientManager.findMany({
       where: { userId: { in: p.pmIds }, client: { deletedAt: null } },
-      select: { userId: true, client: { select: { id: true, name: true } } },
+      select: { userId: true, client: { select: { id: true, name: true, projects: periodSelect } } },
     });
-    const clientsByPm: WeeklyHistoryData["clientsByPm"] = {};
-    for (const a of assignments) (clientsByPm[a.userId] ??= []).push(a.client);
     const clientIds = [...new Set(assignments.map((a) => a.client.id))];
 
     const weekDates = p.weeks.map(toDate);
@@ -402,6 +410,11 @@ export function loadWeeklyHistory(ctx: RlsContext, p: { pmIds: string[]; weeks: 
       tx.weeklyShare.findMany({ where: { clientId: { in: clientIds }, weekStart: { in: weekDates } }, include: shareInclude }),
       tx.weeklyOtherWork.findMany({ where: { authorId: { in: p.pmIds }, weekStart: { in: weekDates } } }),
     ]);
+    const written = new Set(shares.map((r) => r.clientId));
+    const clientsByPm: WeeklyHistoryData["clientsByPm"] = {};
+    for (const { userId, client } of assignments) {
+      if (written.has(client.id) || p.weeks.some((w) => inContract(client.projects, w))) (clientsByPm[userId] ??= []).push(client);
+    }
     return {
       pms,
       clientsByPm,

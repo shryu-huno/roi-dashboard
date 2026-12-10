@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { prisma } from "@/lib/db";
 import { withRLS, type RlsContext } from "@/lib/rls";
 import { submitWeekly, loadWeeklyBatch, loadWeeklyHistory, type WeeklyEntryInput } from "@/lib/data/weekly-share";
+import { buildHistoryRows } from "@/lib/weekly-history";
 import { mkClient } from "./factories";
 
 const ROOT: RlsContext = { userId: "seed-admin", role: "SUPER_ADMIN" };
@@ -521,5 +522,57 @@ describe("loadWeeklyHistory — 히스토리용 조회", () => {
     await withRLS(ROOT, (tx) => tx.client.update({ where: { id: c3 }, data: { deletedAt: new Date() } }));
     const data = await loadWeeklyHistory(ctxSuper, { pmIds: [pmA], weeks });
     expect(data.clientsByPm[pmA].map((c) => c.name)).toEqual(["C1"]);
+  });
+});
+
+describe("계약기간에 따른 고객사 노출", () => {
+  const MAY = "2026-05-10";
+  const DEC = "2026-12-06";
+  let ended: string;
+  beforeEach(async () => {
+    ended = (
+      await mkClient(ROOT, { name: "5월종료", pmIds: [pmA], contractStart: new Date("2026-01-01"), contractEnd: new Date("2026-05-31") })
+    ).id;
+  });
+  const batch = (weekStart: string, weeks = [weekStart]) =>
+    loadWeeklyBatch(ctxA, { pmId: pmA, weekStart, prevWeekStart: weekStart, weeks });
+  const names = (list: { name: string }[]) => list.map((c) => c.name).sort();
+
+  it("작성 화면은 선택한 주에 계약 중인 고객사만 보여 준다", async () => {
+    expect(names((await batch(MAY)).clients)).toEqual(["5월종료", "C1", "C3"]);
+    expect(names((await batch(DEC)).clients)).toEqual(["C1", "C3"]);
+  });
+
+  it("계약기간 밖이어도 그 주에 이미 쓴 일지가 있으면 보여 준다", async () => {
+    await submitWeekly(ctxA, { weekStart: DEC, entries: [entry(ended)], other: null });
+    expect(names((await batch(DEC)).clients)).toEqual(["5월종료", "C1", "C3"]);
+  });
+
+  it("주차 칩의 전체 고객사 수는 주마다 따로 센다", async () => {
+    const data = await batch(DEC, [MAY, DEC]);
+    expect(data.weekTotal).toEqual({ [MAY]: 3, [DEC]: 2 });
+  });
+
+  it("보관(삭제)된 프로젝트의 계약기간은 보지 않는다", async () => {
+    await withRLS(ROOT, (tx) =>
+      tx.project.create({ data: { clientId: ended, name: "취소한 연장", contractEnd: new Date("2026-12-31"), deletedAt: new Date() } }),
+    );
+    expect(names((await batch(DEC)).clients)).toEqual(["C1", "C3"]);
+  });
+
+  it("히스토리는 조회 기간에 계약이 걸치거나 일지가 있는 고객사만 목록에 넣는다", async () => {
+    const list = async (weeks: string[]) => names((await loadWeeklyHistory(ctxA, { pmIds: [pmA], weeks })).clientsByPm[pmA]);
+    expect(await list([MAY])).toEqual(["5월종료", "C1", "C3"]);
+    expect(await list([DEC])).toEqual(["C1", "C3"]);
+    expect(await list([MAY, DEC])).toEqual(["5월종료", "C1", "C3"]);
+    await submitWeekly(ctxA, { weekStart: DEC, entries: [entry(ended)], other: null });
+    expect(await list([DEC])).toEqual(["5월종료", "C1", "C3"]);
+  });
+
+  it("히스토리에서 고객사 하나를 볼 때 계약기간 밖의 주는 미작성으로 표시하지 않는다", async () => {
+    const weeks = [MAY, DEC];
+    const data = await loadWeeklyHistory(ctxA, { pmIds: [pmA], weeks });
+    const rows = buildHistoryRows({ ...data, weeks, clientFilter: ended, query: "" });
+    expect(rows.map((r) => r.weekStart)).toEqual([MAY]);
   });
 });

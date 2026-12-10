@@ -62,9 +62,9 @@ export default async function WeeklySharePage({ searchParams }: { searchParams: 
   const data = await loadWeeklyBatch(ctx, { pmId: user.id, weekStart: week, prevWeekStart: prevWeek(week), weeks: weekKeys });
   const fixed = await loadFixedNotes(ctx, data.clients.map((c) => c.id));
 
-  const total = data.clients.length;
   const chips: WeekChip[] = weekKeys.map((key) => {
     const n = data.weekStatus[key] ?? 0;
+    const total = data.weekTotal[key] ?? 0;
     return {
       key,
       label: weekLabel(key),

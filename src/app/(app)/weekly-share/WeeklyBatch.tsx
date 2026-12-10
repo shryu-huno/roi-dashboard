@@ -184,7 +184,7 @@ export function WeeklyBatch({
 
       {clients.length === 0 && (
         <p className="rounded-[14px] border border-dashed border-[var(--color-border)] p-8 text-center text-[var(--color-muted)]">
-          담당 고객사가 없습니다. 아래 기타 업무만 작성할 수 있어요.
+          이 주에 계약 중인 담당 고객사가 없습니다. 아래 기타 업무만 작성할 수 있어요.
         </p>
       )}
 
