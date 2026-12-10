@@ -2,6 +2,7 @@
 // DB를 읽는 일은 data/weekly-share.ts(loadWeeklyHistory)가, 화면은 이 결과를 그대로 그린다.
 import type { OtherWorkView, WeeklyShareView } from "@/lib/data/weekly-share";
 import type { Ym } from "@/lib/month-range";
+import { inContract, type ContractPeriod } from "@/lib/clients/contract-period";
 import { addWeeks, weekLabel, weekMonth, weekStartOf, weeksOverlappingMonth, type WeekKey } from "@/lib/week";
 
 export type HistoryMode = "month" | "all" | "range";
@@ -71,7 +72,7 @@ export function historyWeeks(o: {
 // ---- 행 구성 ----------------------------------------------------------------------------------
 
 type PmInfo = { id: string; name: string; partName: string | null };
-type ClientInfo = { id: string; name: string };
+type ClientInfo = { id: string; name: string; projects?: ContractPeriod[] }; // projects가 없으면 계약기간을 따지지 않는다
 
 // 주 목록의 하한(2000-01-02는 일요일). month-range의 YEAR_MIN(2000)과 같은 해.
 const WEEK_FLOOR: WeekKey = "2000-01-02";
@@ -90,7 +91,7 @@ function matchesOther(q: string, o: OtherWorkView): boolean {
  * 기록은 작성자별 1건이라, PM 아래에는 그 PM이 쓴 기록만 나온다(공동 담당 고객사도 각자 자기 것만).
  * 검색어가 있으면 맞는 기록만 남기고 미작성 행은 숨긴다.
  * 고객사 하나를 고르면 PM 구분 없이 그 고객사의 주차를 최신순으로, 같은 주에는 작성자별 기록을 나란히(작성자 이름순)
- * 보여 주고 아무도 안 쓴 주차는 미작성 행으로 보여 준다. 미작성 행은 이 보기에만 있다.
+ * 보여 주고 아무도 안 쓴 주차는 미작성 행으로 보여 준다(계약기간 밖의 주는 제외). 미작성 행은 이 보기에만 있다.
  */
 export function buildHistoryRows(o: {
   pms: PmInfo[];
@@ -119,7 +120,7 @@ export function buildHistoryRows(o: {
     for (const w of weeksDesc) {
       const written = byClientWeek.get(`${client.id}|${w}`) ?? [];
       if (written.length === 0) {
-        if (q) continue;
+        if (q || !inContract(client.projects ?? [], w)) continue;
         rows.push({
           kind: "client", key: `-|client|${client.id}|${w}`, weekStart: w, pmId: null, pmName: null, partName: null,
           clientId: client.id, clientName: client.name, authorId: null, share: null,
