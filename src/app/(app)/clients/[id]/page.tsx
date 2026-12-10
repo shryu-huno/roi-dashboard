@@ -170,6 +170,7 @@ export default async function ClientDetailPage({
   const sumCount = cumRows.reduce((s, r) => s + (r.cumCount ?? 0), 0);
   const sumAmount = cumRows.reduce((s, r) => s + r.cumAmount, 0);
   const sumContract = cumRows.reduce((s, r) => s + r.contract, 0);
+  const sumContractCount = cumRows.reduce((s, r) => s + (r.contractCount ?? 0), 0);
 
   return (
     <div>
@@ -296,10 +297,10 @@ export default async function ClientDetailPage({
               <tr className="font-medium">
                 <td className="py-2">합계</td>
                 <td className="text-right">{num(sumCount)}</td>
-                <td className="text-right">—</td>
+                <td className="text-right">{num(sumContractCount)}</td>
                 <td className="text-right">{num(sumAmount)}</td>
                 <td className="text-right">{num(sumContract)}</td>
-                <td className="text-right">—</td>
+                <td className="text-right">{formatPercent(attainment(sumAmount, sumContract))}</td>
               </tr>
             </tfoot>
           </table>

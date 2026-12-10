@@ -7,7 +7,7 @@ import {
   getPeriodTotals, getContractTotal, getMonthlyTrend,
   getClientSummaries, rollupPmSummaries,
 } from "@/lib/data/metrics";
-import { attainment, billingRate, collectionRate, margin } from "@/lib/metrics/formulas";
+import { attainment, billingRate, collectionRate } from "@/lib/metrics/formulas";
 import { getIncludeVat } from "@/lib/vat";
 import { getEasywelOnly } from "@/lib/easywel";
 import { formatWon, formatPercent } from "@/lib/format";
@@ -100,8 +100,7 @@ export default async function DashboardPage({
       {header}
       <PeriodFilter year={year} period={period} />
 
-      <section className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiCard title="수익률" value={formatPercent(margin(totals.performance, totals.expense))} />
+      <section className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard title="실적 달성률" value={formatPercent(attainmentV)} sub={`계약금 ${formatWon(contract)}`} />
         <KpiCard title="총 실적" value={formatWon(totals.performance)} />
         <KpiCard title="총 지출" value={formatWon(totals.expense)} />
