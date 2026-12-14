@@ -121,7 +121,6 @@ export default async function ClientDetailPage({
           section={null}
           scope={detail.client.name}
           rangeLabel="전체 기간"
-          counts={{ shares: rows.length, others: 0, missing: 0 }}
           singleNote={{ clientId: id, note: fixed.notes[id] ?? null, canWrite: fixed.writableIds.includes(id) }}
         />
         {totalPages > 1 && (

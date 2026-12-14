@@ -20,6 +20,7 @@ const tdCls = "px-3 py-3 text-center align-middle break-words border-r border-[v
 const txtCls = "px-3 py-3 text-left align-middle break-words whitespace-pre-line leading-relaxed border-r border-[var(--color-border)] last:border-r-0";
 const areaCls =
   "min-h-[84px] w-full min-w-0 resize-y rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm leading-relaxed outline-none focus:border-[var(--color-primary)] disabled:bg-[var(--color-bg)]";
+const toolBtn = "rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-medium text-[var(--color-fg)] disabled:opacity-50";
 // 빈칸 표시는 왼쪽 정렬 칸 안에서도 가운데에 둔다.
 const dash = <span className="block text-center">—</span>;
 
@@ -45,8 +46,8 @@ function sectionsOf(rows: HistoryRow[], single: string | null): { title: string;
 }
 
 export function HistoryTable({
-  rows, editableKeys, writableClientIds, grouped, single, section, scope, rangeLabel, counts,
-  singleNote = null, memos = [],
+  rows, editableKeys, writableClientIds, grouped, single, section, scope, rangeLabel, missing = 0,
+  singleNote = null, memos = [], searching = false,
 }: {
   rows: HistoryRow[];
   editableKeys: string[];
@@ -56,9 +57,10 @@ export function HistoryTable({
   section: string | null; // 월별 조회면 그 달 제목 한 구역, 아니면 null(주의 소속 월별 구역)
   scope: string;
   rangeLabel: string;
-  counts: { shares: number; others: number; missing: number };
+  missing?: number; // 고객사 하나를 볼 때의 미작성 주 수
   singleNote?: { clientId: string; note: FixedNoteView | null; canWrite: boolean } | null; // 고객사 하나를 볼 때의 고정메모
   memos?: { clientId: string; name: string; note: FixedNoteView; canWrite: boolean }[]; // 여러 고객사를 볼 때 표 위에 모아 보여 주는 고정메모
+  searching?: boolean; // 검색 중에는 결과가 가려지지 않게 모든 주를 펼친 채 시작한다
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -158,59 +160,72 @@ export function HistoryTable({
   const cols = (grouped ? 2 : single ? 0 : 1) + (single ? 5 : 4); // 주차 열은 고객사 하나를 볼 때만
   const sections = sectionsOf(view, section);
 
+  // 여러 주가 보이면 주차별로 접을 수 있다(고객사 하나만 볼 때는 이어 읽는 화면이라 제외). 기본은 최신 주만 펼침.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const weekKeys = [...new Set(view.map((r) => r.weekStart))].sort().reverse();
+  const collapsible = !single && weekKeys.length > 1;
+  const isOpen = (week: string) => !collapsible || (toggled[week] ?? (searching || week === weekKeys[0]));
+  const allOpen = weekKeys.every(isOpen);
+
+  function weekSummary(week: string) {
+    const written = view.filter((r) => r.weekStart === week && (r.kind === "other" || r.share));
+    const count = `작성 ${written.length}건`;
+    return grouped ? `PM ${new Set(written.map((r) => r.pmId)).size}명 · ${count}` : count;
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-3 text-sm text-[var(--color-muted)]">
-        <div className="flex flex-1 flex-wrap items-center gap-x-5 gap-y-2">
-          <span>
-            <b className="text-[var(--color-fg)]">{scope}</b> · {rangeLabel}
-          </span>
-          <span>주간공유 <b className="text-[var(--color-fg)]">{counts.shares}</b>건</span>
-          {counts.others > 0 && <span>기타 업무 <b className="text-[var(--color-fg)]">{counts.others}</b>건</span>}
-          {single && <span>미작성 <b className="text-[var(--color-fg)]">{counts.missing}</b>주</span>}
+      {/* 상자 없는 한 줄: 왼쪽은 고정메모·미작성, 오른쪽은 버튼 */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-sm text-[var(--color-muted)]">
+        {memos.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={memoListOpen}
+            onClick={() => setMemoListOpen((v) => !v)}
+            className="flex items-center gap-2 font-semibold text-[var(--color-fg)]"
+          >
+            <span className="text-[var(--color-primary)]">{memoListOpen ? "▾" : "▸"}</span>
+            고정메모 {memos.length}곳
+          </button>
+        )}
+        {single && missing > 0 && <span>미작성 <b className="text-[var(--color-fg)]">{missing}</b>주</span>}
+        <div className="ml-auto flex gap-2">
+          {collapsible && (
+            <button
+              type="button"
+              onClick={() => setToggled(Object.fromEntries(weekKeys.map((w) => [w, !allOpen])))}
+              className={toolBtn}
+            >
+              {allOpen ? "모두 접기" : "모두 펼치기"}
+            </button>
+          )}
+          <button type="button" disabled={!copyable} onClick={() => setModal(true)} className={toolBtn}>
+            텍스트로 복사
+          </button>
         </div>
-        <button
-          type="button"
-          disabled={!copyable}
-          onClick={() => setModal(true)}
-          className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-medium text-[var(--color-fg)] disabled:opacity-50"
-        >
-          텍스트로 복사
-        </button>
-        {/* 고정메모는 첫 줄(요약·복사 버튼) 아래에서 카드 폭을 다 쓴다(상자 쪽이 order-last basis-full) */}
+        {/* 고정메모는 첫 줄 아래에서 폭을 다 쓴다(상자 쪽이 order-last basis-full) */}
         {singleNote && <FixedNoteBox key={singleNote.clientId} {...singleNote} defaultOpen={false} />}
       </div>
 
       {msg && <p role="status" className="rounded-[10px] border border-[var(--color-danger)] px-4 py-2 text-sm text-[var(--color-danger)]">{msg}</p>}
 
+      {/* 접어도 지우지 않고 숨긴다(작성 중인 메모 유지, [메모]로 바로 이동) */}
       {memos.length > 0 && (
-        <section className="rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]">
-          <button
-            type="button"
-            aria-expanded={memoListOpen}
-            onClick={() => setMemoListOpen((v) => !v)}
-            className="flex w-full items-center gap-2 px-5 py-3 text-left text-sm font-semibold"
-          >
-            <span className="text-[var(--color-primary)]">{memoListOpen ? "▾" : "▸"}</span>
-            고정메모 {memos.length}곳
-          </button>
-          {/* 접어도 지우지 않고 숨긴다(작성 중인 메모 유지, [메모]로 바로 이동) */}
-          <div className={memoListOpen ? "flex flex-col gap-2 px-4 pb-4" : "hidden"}>
-            {memos.map((m) => (
-              <div key={m.clientId} id={`memo-${m.clientId}`}>
-                <FixedNoteBox
-                  clientId={m.clientId}
-                  note={m.note}
-                  canWrite={m.canWrite}
-                  title={`${m.name} 고정메모`}
-                  barLabel={m.name}
-                  openSignal={focus.clientId === m.clientId ? focus.n : 0}
-                  defaultOpen={false}
-                />
-              </div>
-            ))}
-          </div>
-        </section>
+        <div className={memoListOpen ? "flex flex-col gap-2 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4" : "hidden"}>
+          {memos.map((m) => (
+            <div key={m.clientId} id={`memo-${m.clientId}`}>
+              <FixedNoteBox
+                clientId={m.clientId}
+                note={m.note}
+                canWrite={m.canWrite}
+                title={`${m.name} 고정메모`}
+                barLabel={m.name}
+                openSignal={focus.clientId === m.clientId ? focus.n : 0}
+                defaultOpen={false}
+              />
+            </div>
+          ))}
+        </div>
       )}
 
       {view.length === 0 ? (
@@ -238,9 +253,12 @@ export function HistoryTable({
           }
           return (
             <section key={sec.title} className="overflow-hidden rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]">
-              <div className="border-b border-[var(--color-border)] px-5 py-3">
-                <h2 className="text-base font-semibold">{sec.title}</h2>
-              </div>
+              {/* 여러 고객사의 한 달치면 주차 줄만으로 충분해 월 제목을 뺀다. 고객사 하나를 볼 때는 연도를 알 수 있게 남긴다 */}
+              {(single || sections.length > 1) && (
+                <div className="border-b border-[var(--color-border)] px-5 py-3">
+                  <h2 className="text-base font-semibold">{sec.title}</h2>
+                </div>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[980px] table-fixed text-sm">
                   <colgroup>
@@ -274,6 +292,7 @@ export function HistoryTable({
                       const pmSpan = pmSpans.get(r.key); // 병합 칸의 첫 행에만 값이 있다
                       const group = `${r.pmId ?? "-"}/${r.kind === "client" ? r.clientId : "other"}`;
                       const showGroup = !single && group !== lastGroup;
+                      const open = isOpen(r.weekStart);
                       lastGroup = group;
 
                       // 고객사 하나를 볼 때 같은 주에 작성자별 행이 이어지면 주차는 첫 행에만 적는다.
@@ -288,134 +307,154 @@ export function HistoryTable({
                           {showWeekRow && (
                             <tr className="border-b border-[var(--color-border)] bg-[var(--color-hover)]">
                               <td colSpan={cols} className="px-5 py-2 text-sm">
-                                <b className="font-bold text-[var(--color-primary)]">{weekLabel(r.weekStart)}</b>
-                                <span className="ml-2 text-xs text-[var(--color-muted)]">{weekRange(r.weekStart)}</span>
-                              </td>
-                            </tr>
-                          )}
-                          {showPart && (
-                            <tr className="bg-[var(--color-bg)]">
-                              {/* 파트명은 PM 열 폭 안에서 이름 위에 가운데 정렬 */}
-                              <td className="px-3 py-2 text-center text-sm font-bold">{r.partName ?? "파트 미지정"}</td>
-                              <td colSpan={cols - 1} />
-                            </tr>
-                          )}
-                          <tr className={`border-b border-[var(--color-border)] ${missing ? "text-[var(--color-muted)]" : ""}`}>
-                            {grouped && pmSpan && <td rowSpan={pmSpan} className={`${tdCls} font-bold`}>{r.pmName}</td>}
-                            {!single && (
-                              <td className={`${tdCls} break-keep font-semibold`}>
-                                {showGroup ? (
-                                  r.kind === "client" ? (
-                                    r.clientName
-                                  ) : (
-                                    <span className="rounded bg-[var(--color-hover)] px-2 py-0.5 text-xs font-semibold text-[var(--color-primary)]">기타 업무</span>
-                                  )
-                                ) : (
-                                  ""
-                                )}
-                                {showGroup && r.kind === "client" && memoClients.has(r.clientId) && (
+                                {collapsible ? (
                                   <button
                                     type="button"
-                                    aria-label={`${r.clientName} 고정메모 보기`}
-                                    onClick={() => showMemo(r.clientId)}
-                                    className="ml-1.5 whitespace-nowrap rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[var(--color-primary)]"
+                                    aria-expanded={open}
+                                    onClick={() => setToggled((t) => ({ ...t, [r.weekStart]: !open }))}
+                                    className="flex w-full items-center gap-2 text-left"
                                   >
-                                    메모
+                                    <span className="text-[var(--color-primary)]">{open ? "▾" : "▸"}</span>
+                                    <b className="font-bold text-[var(--color-primary)]">{weekLabel(r.weekStart)}</b>
+                                    <span className="text-xs text-[var(--color-muted)]">{weekRange(r.weekStart)}</span>
+                                    <span className="text-xs text-[var(--color-muted)]">{weekSummary(r.weekStart)}</span>
                                   </button>
+                                ) : (
+                                  <>
+                                    <b className="font-bold text-[var(--color-primary)]">{weekLabel(r.weekStart)}</b>
+                                    <span className="ml-2 text-xs text-[var(--color-muted)]">{weekRange(r.weekStart)}</span>
+                                  </>
                                 )}
                               </td>
+                            </tr>
+                          )}
+                          {open && (
+                            <>
+                            {showPart && (
+                              <tr className="bg-[var(--color-bg)]">
+                                {/* 파트명은 PM 열 폭 안에서 이름 위에 가운데 정렬 */}
+                                <td className="px-3 py-2 text-center text-sm font-bold">{r.partName ?? "파트 미지정"}</td>
+                                <td colSpan={cols - 1} />
+                              </tr>
                             )}
-                            {single && (
-                              <td className={tdCls}>
-                                {showWeek && <b className="block font-semibold">{weekLabel(r.weekStart)}</b>}
-                                {showWeek && <span className="text-xs text-[var(--color-muted)]">{weekRange(r.weekStart)}</span>}
-                              </td>
-                            )}
-
-                            {missing ? (
-                              <td colSpan={3} className={`${tdCls} text-[var(--color-muted)]`}>이 주차는 아직 작성하지 않았어요.</td>
-                            ) : isEditing ? (
-                              <>
-                                {(["thisWeek", "nextWeek", "note"] as const).map((f) => (
-                                  <td key={f} className={tdCls}>
-                                    <textarea
-                                      aria-label={f === "thisWeek" ? "이번주" : f === "nextWeek" ? "다음주" : "비고"}
-                                      value={draft[f]}
-                                      onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value, ...(e.target.value.trim() ? { noSpecial: false } : {}) }))}
-                                      className={areaCls}
-                                    />
-                                  </td>
-                                ))}
-                              </>
-                            ) : noSpecial ? (
-                              <>
-                                <td className={txtCls}><span className="text-[var(--color-muted)]">특이사항 없음</span></td>
-                                <td className={txtCls}>{dash}</td>
-                                <td className={txtCls}>{dash}</td>
-                              </>
-                            ) : (
-                              <>
-                                <td className={txtCls}>{src!.thisWeek || dash}</td>
-                                <td className={txtCls}>{src!.nextWeek || dash}</td>
-                                <td className={txtCls}>
-                                  {/* 기타 업무의 구분 태그는 비고 칸 위쪽에 */}
-                                  {r.kind === "other" && r.other.tags.length > 0 ? (
-                                    <>
-                                      <div className="flex flex-wrap gap-1">
-                                        {r.other.tags.map((t) => (
-                                          <span key={t} className="rounded bg-[var(--color-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--color-muted)]">{t}</span>
-                                        ))}
-                                      </div>
-                                      {src!.note}
-                                    </>
+                            <tr className={`border-b border-[var(--color-border)] ${missing ? "text-[var(--color-muted)]" : ""}`}>
+                              {grouped && pmSpan && <td rowSpan={pmSpan} className={`${tdCls} font-bold`}>{r.pmName}</td>}
+                              {!single && (
+                                <td className={`${tdCls} break-keep font-semibold`}>
+                                  {showGroup ? (
+                                    r.kind === "client" ? (
+                                      r.clientName
+                                    ) : (
+                                      <span className="rounded bg-[var(--color-hover)] px-2 py-0.5 text-xs font-semibold text-[var(--color-primary)]">기타 업무</span>
+                                    )
                                   ) : (
-                                    src!.note || dash
+                                    ""
+                                  )}
+                                  {showGroup && r.kind === "client" && memoClients.has(r.clientId) && (
+                                    <button
+                                      type="button"
+                                      aria-label={`${r.clientName} 고정메모 보기`}
+                                      onClick={() => showMemo(r.clientId)}
+                                      className="ml-1.5 whitespace-nowrap rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 align-middle text-[11px] font-semibold text-[var(--color-primary)]"
+                                    >
+                                      메모
+                                    </button>
                                   )}
                                 </td>
-                              </>
-                            )}
+                              )}
+                              {single && (
+                                <td className={tdCls}>
+                                  {showWeek && <b className="block font-semibold">{weekLabel(r.weekStart)}</b>}
+                                  {showWeek && <span className="text-xs text-[var(--color-muted)]">{weekRange(r.weekStart)}</span>}
+                                </td>
+                              )}
 
-                            <td className={tdCls}>
                               {missing ? (
-                                <>
-                                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-500">미작성</span>
-                                  {r.kind === "client" && writable.has(r.clientId) && (
-                                    <div className="mt-1">
-                                      <Link
-                                        href={`/weekly-share?tab=batch&ym=${ymValue(weekMonth(r.weekStart))}&week=${r.weekStart}`}
-                                        className="text-sm font-medium text-[var(--color-primary)]"
-                                      >
-                                        작성하기
-                                      </Link>
-                                    </div>
-                                  )}
-                                </>
+                                <td colSpan={3} className={`${tdCls} text-[var(--color-muted)]`}>이 주차는 아직 작성하지 않았어요.</td>
                               ) : isEditing ? (
-                                <div className="flex flex-col items-center gap-2">
-                                  <div className="flex flex-wrap justify-center gap-2">
-                                    <button type="button" disabled={pending} onClick={() => save(r)} className="rounded bg-[var(--color-primary)] px-3 py-1.5 text-xs text-white disabled:opacity-60">
-                                      {pending ? "저장 중…" : "저장"}
-                                    </button>
-                                    <button type="button" disabled={pending} onClick={() => setEditing(null)} className="rounded border border-[var(--color-border)] px-3 py-1.5 text-xs">
-                                      취소
-                                    </button>
-                                  </div>
-                                </div>
+                                <>
+                                  {(["thisWeek", "nextWeek", "note"] as const).map((f) => (
+                                    <td key={f} className={tdCls}>
+                                      <textarea
+                                        aria-label={f === "thisWeek" ? "이번주" : f === "nextWeek" ? "다음주" : "비고"}
+                                        value={draft[f]}
+                                        onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value, ...(e.target.value.trim() ? { noSpecial: false } : {}) }))}
+                                        className={areaCls}
+                                      />
+                                    </td>
+                                  ))}
+                                </>
+                              ) : noSpecial ? (
+                                <>
+                                  <td className={txtCls}><span className="text-[var(--color-muted)]">특이사항 없음</span></td>
+                                  <td className={txtCls}>{dash}</td>
+                                  <td className={txtCls}>{dash}</td>
+                                </>
                               ) : (
                                 <>
-                                  {/* 고객사 하나를 볼 때는 PM·고객사 열이 없어 작성자 이름으로 행을 구분한다 */}
-                                  {single && r.kind === "client" && (
-                                    <span className="block text-sm font-medium">{r.share!.createdByName ?? "(삭제된 사용자)"}</span>
-                                  )}
-                                  {editable.has(r.key) && (
-                                    <button type="button" onClick={() => startEdit(r)} className="text-sm font-medium text-[var(--color-primary)]">
-                                      수정
-                                    </button>
-                                  )}
+                                  <td className={txtCls}>{src!.thisWeek || dash}</td>
+                                  <td className={txtCls}>{src!.nextWeek || dash}</td>
+                                  <td className={txtCls}>
+                                    {/* 기타 업무의 구분 태그는 비고 칸 위쪽에 */}
+                                    {r.kind === "other" && r.other.tags.length > 0 ? (
+                                      <>
+                                        <div className="flex flex-wrap gap-1">
+                                          {r.other.tags.map((t) => (
+                                            <span key={t} className="rounded bg-[var(--color-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--color-muted)]">{t}</span>
+                                          ))}
+                                        </div>
+                                        {src!.note}
+                                      </>
+                                    ) : (
+                                      src!.note || dash
+                                    )}
+                                  </td>
                                 </>
                               )}
-                            </td>
-                          </tr>
+
+                              <td className={tdCls}>
+                                {missing ? (
+                                  <>
+                                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-500">미작성</span>
+                                    {r.kind === "client" && writable.has(r.clientId) && (
+                                      <div className="mt-1">
+                                        <Link
+                                          href={`/weekly-share?tab=batch&ym=${ymValue(weekMonth(r.weekStart))}&week=${r.weekStart}`}
+                                          className="text-sm font-medium text-[var(--color-primary)]"
+                                        >
+                                          작성하기
+                                        </Link>
+                                      </div>
+                                    )}
+                                  </>
+                                ) : isEditing ? (
+                                  <div className="flex flex-col items-center gap-2">
+                                    <div className="flex flex-wrap justify-center gap-2">
+                                      <button type="button" disabled={pending} onClick={() => save(r)} className="rounded bg-[var(--color-primary)] px-3 py-1.5 text-xs text-white disabled:opacity-60">
+                                        {pending ? "저장 중…" : "저장"}
+                                      </button>
+                                      <button type="button" disabled={pending} onClick={() => setEditing(null)} className="rounded border border-[var(--color-border)] px-3 py-1.5 text-xs">
+                                        취소
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <>
+                                    {/* 고객사 하나를 볼 때는 PM·고객사 열이 없어 작성자 이름으로 행을 구분한다 */}
+                                    {single && r.kind === "client" && (
+                                      <span className="block text-sm font-medium">{r.share!.createdByName ?? "(삭제된 사용자)"}</span>
+                                    )}
+                                    {editable.has(r.key) && (
+                                      <button type="button" onClick={() => startEdit(r)} className="text-sm font-medium text-[var(--color-primary)]">
+                                        수정
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                              </td>
+                            </tr>
+                            </>
+                          )}
                         </Fragment>
                       );
                     })}
