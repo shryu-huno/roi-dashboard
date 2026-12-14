@@ -108,11 +108,7 @@ export async function HistoryView({
     ? []
     : rows.filter((r) => (r.kind === "client" ? !!r.share && r.authorId === user.id && mine.has(r.clientId) : r.pmId === user.id)).map((r) => r.key);
 
-  const counts = {
-    shares: rows.filter((r) => r.kind === "client" && r.share).length, // 작성자별 기록 건수
-    others: rows.filter((r) => r.kind === "other").length,
-    missing: rows.filter((r) => r.kind === "client" && !r.share).length,
-  };
+  const missing = rows.filter((r) => r.kind === "client" && !r.share).length;
 
   const fmt = (s: string) => (s ? s.replace(/-/g, ".") : "…");
   const rangeLabel = mode === "week" ? `${weekLabel(week)} (${weekRange(week)})` : mode === "month" ? `${ym.year}년 ${ym.month}월` : mode === "all" ? (hiddenWeeks ? `전체 기간 중 최근 ${weeks.length}주` : "전체 기간") : `${fmt(from)} – ${fmt(to)}`;
@@ -161,9 +157,10 @@ export async function HistoryView({
           section={mode === "month" ? rangeLabel : null}
           scope={scope}
           rangeLabel={rangeLabel}
-          counts={counts}
+          missing={missing}
           singleNote={single ? { clientId: clientFilter, note: fixed.notes[clientFilter] ?? null, canWrite: fixed.writableIds.includes(clientFilter) } : null}
           memos={memos}
+          searching={!!sp.q}
         />
       )}
       {hiddenWeeks > 0 && (
