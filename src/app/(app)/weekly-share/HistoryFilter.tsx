@@ -18,17 +18,20 @@ type Admin = {
 const selectCls =
   "h-[38px] rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-fg)] outline-none focus:border-[var(--color-primary)]";
 const MODES: { value: HistoryMode; label: string }[] = [
+  { value: "week", label: "주차" },
   { value: "month", label: "월별" },
   { value: "all", label: "전체" },
-  { value: "range", label: "선택" },
+  { value: "range", label: "기간" },
 ];
 
-// 히스토리 필터: [파트][PM](관리자) · [고객사] · [기간: 월별/전체/선택] · [검색].
+// 히스토리 필터: [파트][PM](관리자) · [고객사] · [기간: 주차/월별/전체/기간] · [검색].
 // 바꾸면 [조회] 없이 바로 이동하고, 모든 조건은 URL에 담긴다.
 export function HistoryFilter({
-  mode, ym, minYm, maxYm, from, to, today, q, clientFilter, clientOptions, admin, partFixed,
+  mode, week, weekOptions, ym, minYm, maxYm, from, to, today, q, clientFilter, clientOptions, admin, partFixed,
 }: {
   mode: HistoryMode;
+  week: string;
+  weekOptions: { value: string; label: string; disabled: boolean }[];
   ym: Ym;
   minYm: Ym;
   maxYm: Ym;
@@ -45,14 +48,15 @@ export function HistoryFilter({
   const [query, setQuery] = useState(q);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  type Patch = Partial<{ mode: HistoryMode; ym: Ym; from: string; to: string; part: string; pm: string; client: string; q: string }>;
+  type Patch = Partial<{ mode: HistoryMode; week: string; ym: Ym; from: string; to: string; part: string; pm: string; client: string; q: string }>;
   function go(patch: Patch) {
     const next = {
-      mode, ym, from, to, q,
+      mode, week, ym, from, to, q,
       part: admin?.partId ?? "", pm: admin?.pmId ?? "", client: clientFilter,
       ...patch,
     };
     const params = new URLSearchParams({ tab: "history", mode: next.mode, ym: ymValue(next.ym) });
+    if (next.mode === "week" && next.week) params.set("week", next.week);
     if (next.mode === "range") {
       if (next.from) params.set("from", next.from);
       if (next.to) params.set("to", next.to);
@@ -119,7 +123,7 @@ export function HistoryFilter({
                 key={m.value}
                 type="button"
                 aria-pressed={mode === m.value}
-                onClick={() => go({ mode: m.value, ...(m.value === "range" && !from && !to ? { from: firstOfMonth, to: today } : {}) })}
+                onClick={() => go({ mode: m.value, week: "", ...(m.value === "range" && !from && !to ? { from: firstOfMonth, to: today } : {}) })}
                 className={`h-8 rounded-[8px] px-3 text-sm font-medium ${
                   mode === m.value ? "bg-[var(--color-surface)] text-[var(--color-primary)] shadow-sm" : "text-[var(--color-muted)]"
                 }`}
@@ -130,7 +134,22 @@ export function HistoryFilter({
           </div>
         </div>
 
-        {mode === "month" && <YearMonthControls ym={ym} minYm={minYm} maxYm={maxYm} onChange={(target) => go({ ym: target })} />}
+        {(mode === "week" || mode === "month") && (
+          <YearMonthControls ym={ym} minYm={minYm} maxYm={maxYm} onChange={(target) => go({ ym: target, week: "" })} />
+        )}
+        {mode === "week" && (
+          <div className={FIELD}>
+            주차
+            <SelectDropdown
+              ariaLabel="주차"
+              className="mt-1.5 w-60"
+              buttonClassName={DROPDOWN_BUTTON}
+              defaultValue={week}
+              options={weekOptions}
+              onChange={(v) => go({ week: v })}
+            />
+          </div>
+        )}
         {mode === "range" && (
           <div className={FIELD}>
             날짜

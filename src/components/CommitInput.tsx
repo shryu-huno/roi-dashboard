@@ -13,7 +13,7 @@ export function CommitInput({
   value: number;
   parse: (text: string) => number | null;
   onCommit: (n: number) => void;
-  suffix: string;
+  suffix?: string;
   className: string;
   label: string;
 }) {
@@ -48,7 +48,7 @@ export function CommitInput({
         }}
         className={`${fieldCls} ${className}`}
       />
-      <span className="pointer-events-none absolute right-3 text-sm text-[var(--color-muted)]">{suffix}</span>
+      {suffix && <span className="pointer-events-none absolute right-3 text-sm text-[var(--color-muted)]">{suffix}</span>}
     </span>
   );
 }

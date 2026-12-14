@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ymValue, type Ym } from "@/lib/month-range";
 import { YearMonthControls } from "./YearMonthControls";
@@ -30,13 +31,14 @@ function chipLabel(label: string, month: number): string {
 // 연도·월 모두 ‹ ›와 직접 입력이 가능하고, 이동 범위는 [minYm, maxYm](데이터가 있는 달 ~ 이번 달,
 // 첫 사용 시에도 최근 3개월은 이동 가능)이며 범위를 넘는 값은 범위 안으로 맞춘다.
 export function WeeklyFilter({
-  ym, minYm, maxYm, weeks, selectedWeek,
+  ym, minYm, maxYm, weeks, selectedWeek, action,
 }: {
   ym: Ym;
   minYm: Ym;
   maxYm: Ym;
   weeks: WeekChip[];
   selectedWeek: string;
+  action?: ReactNode; // 필터 박스 우측 끝에 놓을 버튼
 }) {
   const router = useRouter();
 
@@ -67,6 +69,8 @@ export function WeeklyFilter({
             onChange={(v) => go({ week: v })}
           />
         </div>
+
+        {action && <div className="ml-auto">{action}</div>}
       </div>
     </div>
   );

@@ -15,9 +15,9 @@ type Draft = { thisWeek: string; nextWeek: string; note: string; noSpecial: bool
 
 // 가운데 정렬. 열 폭은 colgroup으로 고정(table-fixed)해서 월별 표마다 같은 열이 같은 위치에 오게 한다.
 const thCls = "px-3 py-3 text-center text-sm font-bold text-[var(--color-muted)]";
-const tdCls = "px-3 py-3 text-center align-middle break-words";
+const tdCls = "px-3 py-3 text-center align-middle break-words border-r border-[var(--color-border)] last:border-r-0";
 // 이번주·다음주·비고 내용 칸은 왼쪽 정렬(여러 줄 글이라 가운데 정렬은 읽기 어렵다).
-const txtCls = "px-3 py-3 text-left align-middle break-words whitespace-pre-line leading-relaxed";
+const txtCls = "px-3 py-3 text-left align-middle break-words whitespace-pre-line leading-relaxed border-r border-[var(--color-border)] last:border-r-0";
 const areaCls =
   "min-h-[84px] w-full min-w-0 resize-y rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm leading-relaxed outline-none focus:border-[var(--color-primary)] disabled:bg-[var(--color-bg)]";
 // 빈칸 표시는 왼쪽 정렬 칸 안에서도 가운데에 둔다.
@@ -295,7 +295,9 @@ export function HistoryTable({
                           )}
                           {showPart && (
                             <tr className="bg-[var(--color-bg)]">
-                              <td colSpan={cols} className="px-3 py-2 text-sm font-bold">{r.partName ?? "파트 미지정"}</td>
+                              {/* 파트명은 PM 열 폭 안에서 이름 위에 가운데 정렬 */}
+                              <td className="px-3 py-2 text-center text-sm font-bold">{r.partName ?? "파트 미지정"}</td>
+                              <td colSpan={cols - 1} />
                             </tr>
                           )}
                           <tr className={`border-b border-[var(--color-border)] ${missing ? "text-[var(--color-muted)]" : ""}`}>

@@ -7,7 +7,7 @@ import { loadWeeklyBatch } from "@/lib/data/weekly-share";
 import { loadFixedNotes } from "@/lib/data/fixed-note";
 import { visibleTabs } from "./tabs";
 import { WeeklyTabs } from "./WeeklyTabs";
-import { WeeklyFilter, type WeekChip } from "./WeeklyFilter";
+import type { WeekChip } from "./WeeklyFilter";
 import { WeeklyBatch } from "./WeeklyBatch";
 import { HistoryView, type HistoryParams } from "./HistoryView";
 import { loadAdminLists, weeklyRange } from "./range";
@@ -77,8 +77,8 @@ export default async function WeeklySharePage({ searchParams }: { searchParams: 
   return (
     <div>
       {header}
-      <WeeklyFilter ym={ym} minYm={minYm} maxYm={maxYm} weeks={chips} selectedWeek={week} />
       <WeeklyBatch
+        filter={{ ym, minYm, maxYm, weeks: chips, selectedWeek: week }}
         key={`${user.id}|${week}|${ym.year}-${ym.month}`}
         weekStart={week}
         year={ym.year}

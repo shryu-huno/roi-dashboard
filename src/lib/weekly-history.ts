@@ -5,7 +5,7 @@ import type { Ym } from "@/lib/month-range";
 import { inContract, type ContractPeriod } from "@/lib/clients/contract-period";
 import { addWeeks, weekLabel, weekMonth, weekStartOf, weeksOverlappingMonth, type WeekKey } from "@/lib/week";
 
-export type HistoryMode = "month" | "all" | "range";
+export type HistoryMode = "week" | "month" | "all" | "range";
 
 export type HistoryShare = WeeklyShareView & { clientId: string; weekStart: string; authorId: string | null };
 export type HistoryOther = OtherWorkView & { authorId: string | null; weekStart: string };
@@ -38,6 +38,7 @@ export type HistoryRow =
 /** 조회 기간에 해당하는 주(오래된 순). 이번 주 이후는 포함하지 않는다. */
 export function historyWeeks(o: {
   mode: HistoryMode;
+  week?: WeekKey;
   ym?: Ym;
   earliestWeek?: WeekKey | null;
   from?: string;
@@ -45,6 +46,7 @@ export function historyWeeks(o: {
   curWeek: WeekKey;
 }): WeekKey[] {
   const { curWeek } = o;
+  if (o.mode === "week") return o.week && o.week <= curWeek ? [o.week] : [];
   if (o.mode === "month") {
     if (!o.ym) return [];
     return weeksOverlappingMonth(o.ym.year, o.ym.month).filter((w) => w <= curWeek);

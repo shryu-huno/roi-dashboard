@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ComponentProps } from "react";
+import { WeeklyFilter } from "./WeeklyFilter";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { submitWeeklyAction } from "./actions";
@@ -44,8 +45,9 @@ const inputCls =
 const ghostBtn = "rounded px-2 py-1 text-sm font-medium text-[var(--color-primary)] hover:bg-[var(--color-hover)] disabled:opacity-50";
 
 export function WeeklyBatch({
-  weekStart, year, month, clients, other, fixedNotes, noteWritableIds,
+  filter, weekStart, year, month, clients, other, fixedNotes, noteWritableIds,
 }: {
+  filter: Omit<ComponentProps<typeof WeeklyFilter>, "action">;
   weekStart: string;
   year: number;
   month: number;
@@ -70,7 +72,6 @@ export function WeeklyBatch({
       const cur = card.draft.thisWeek.trim();
       return { ...card, draft: { ...card.draft, noSpecial: false, thisWeek: cur ? `${cur}\n${c.prevNextWeek}` : c.prevNextWeek } };
     });
-    setBanner({ kind: "ok", text: "지난주 계획을 이번주 칸에 넣었어요. 실제 진행한 내용으로 고쳐 주세요." });
   }
 
   // 이번주 칸이 비어 있고 "특이사항 없음"이 아닌 카드에만, 지난주 "다음주" 내용을 넣는다.
@@ -81,12 +82,7 @@ export function WeeklyBatch({
       for (const c of fillable) next[c.id] = { ...prev[c.id], draft: { ...prev[c.id].draft, thisWeek: c.prevNextWeek } };
       return next;
     });
-    setBanner({
-      kind: "ok",
-      text: fillable.length
-        ? `${fillable.length}곳의 이번주 칸에 지난주 계획을 넣었어요. 실제 진행한 내용으로 고쳐 주세요.`
-        : "채울 수 있는 빈 칸이 없어요.",
-    });
+    setBanner(fillable.length ? null : { kind: "ok", text: "채울 수 있는 빈 칸이 없어요." });
   }
 
   function submit() {
@@ -158,6 +154,17 @@ export function WeeklyBatch({
   const otherHasText = !!(otherDraft.thisWeek.trim() || otherDraft.nextWeek.trim() || otherDraft.note.trim() || otherDraft.tags.length);
 
   return (
+    <>
+    <WeeklyFilter
+      {...filter}
+      action={
+        clients.some((c) => c.prevNextWeek) && (
+          <button type="button" onClick={pullAllPrevious} className="h-10 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm font-medium">
+            지난주 계획 전부 가져오기
+          </button>
+        )
+      }
+    />
     <div className="flex flex-col gap-4 pb-24">
       {banner && (
         <p
@@ -172,14 +179,6 @@ export function WeeklyBatch({
         >
           {banner.text}
         </p>
-      )}
-
-      {clients.some((c) => c.prevNextWeek) && (
-        <div className="flex justify-end">
-          <button type="button" onClick={pullAllPrevious} className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-sm font-medium">
-            지난주 계획 전부 가져오기
-          </button>
-        </div>
       )}
 
       {clients.length === 0 && (
@@ -422,5 +421,6 @@ export function WeeklyBatch({
         </button>
       </div>
     </div>
+    </>
   );
 }
