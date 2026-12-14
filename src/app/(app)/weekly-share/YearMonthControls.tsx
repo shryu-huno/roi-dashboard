@@ -29,7 +29,7 @@ export function YearMonthControls({
         연도
         <div className="mt-1.5 flex items-center gap-1.5">
           <button type="button" aria-label="이전 연도" className={stepBtn} disabled={ym.year <= minYm.year} onClick={() => go({ year: ym.year - 1, month: ym.month })}>‹</button>
-          <CommitInput label="연도" value={ym.year} parse={parseYearInput} onCommit={(y) => go({ year: y, month: ym.month })} suffix="년" className="w-28 pl-3 pr-7" />
+          <CommitInput label="연도" value={ym.year} parse={parseYearInput} onCommit={(y) => go({ year: y, month: ym.month })} className="w-20" />
           <button type="button" aria-label="다음 연도" className={stepBtn} disabled={ym.year >= maxYm.year} onClick={() => go({ year: ym.year + 1, month: ym.month })}>›</button>
         </div>
       </div>
@@ -38,7 +38,7 @@ export function YearMonthControls({
           월
           <div className="mt-1.5 flex items-center gap-1.5">
             <button type="button" aria-label="이전 달" className={stepBtn} disabled={idx(prev) < idx(minYm)} onClick={() => go(prev)}>‹</button>
-            <CommitInput label="월" value={ym.month} parse={parseMonthInput} onCommit={(m) => go({ year: ym.year, month: m })} suffix="월" className="w-28 pl-3 pr-7" />
+            <CommitInput label="월" value={ym.month} parse={parseMonthInput} onCommit={(m) => go({ year: ym.year, month: m })} className="w-20" />
             <button type="button" aria-label="다음 달" className={stepBtn} disabled={idx(next) > idx(maxYm)} onClick={() => go(next)}>›</button>
           </div>
         </div>

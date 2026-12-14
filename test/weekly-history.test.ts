@@ -8,6 +8,11 @@ import type { WeeklyShareView } from "@/lib/data/weekly-share";
 const CUR = "2026-11-01"; // 이번 주(일요일)
 
 describe("historyWeeks — 조회 기간에 해당하는 주(오래된 순, 이번 주까지)", () => {
+  it("week — 고른 주 하나만, 이번 주보다 뒤면 비어 있다", () => {
+    expect(historyWeeks({ mode: "week", week: "2026-10-18", curWeek: CUR })).toEqual(["2026-10-18"]);
+    expect(historyWeeks({ mode: "week", week: "2099-01-04", curWeek: CUR })).toEqual([]);
+    expect(historyWeeks({ mode: "week", curWeek: CUR })).toEqual([]);
+  });
   it("월별: 그 달과 하루라도 겹치는 주(걸친 주는 두 달 모두)", () => {
     expect(historyWeeks({ mode: "month", ym: { year: 2026, month: 10 }, curWeek: CUR })).toEqual([
       "2026-09-27", "2026-10-04", "2026-10-11", "2026-10-18", "2026-10-25",
