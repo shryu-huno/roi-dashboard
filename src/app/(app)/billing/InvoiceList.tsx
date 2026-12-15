@@ -14,6 +14,8 @@ type Sort = { key: SortKey; dir: "asc" | "desc" };
 type StatusFilter = "all" | "unpaid" | "paid";
 type Filters = { clientId: string; from: string; to: string; status: StatusFilter };
 
+const PAGE_SIZE = 50;
+
 // 발행일자를 YYYY-MM-DD 문자열로. type="date" 입력값과 직접 비교하기 위함(표에 보이는 날짜와 같은 값).
 const ymd = (date: Date | string) => new Date(date).toISOString().slice(0, 10);
 
@@ -75,13 +77,18 @@ export function InvoiceList({
   const [filters, setFilters] = useState<Filters>({ clientId: "", from: "", to: "", status: "all" });
 
   const visible = useMemo(() => sortRows(filterRows(rows, filters), sort), [rows, filters, sort]);
-  // 입금상태 버튼의 건수는 고객사·기간 조건만 적용해서 센다.
-  const inScope = filterRows(rows, { ...filters, status: "all" });
-  const unpaidCount = inScope.filter((r) => r.paidDate === null).length;
-  const statusTabs: { value: StatusFilter; label: string; count: number }[] = [
-    { value: "all", label: "전체", count: inScope.length },
-    { value: "unpaid", label: "미입금", count: unpaidCount },
-    { value: "paid", label: "입금완료", count: inScope.length - unpaidCount },
+  // 처음엔 PAGE_SIZE건만 그리고 "더보기"로 늘린다. 필터·정렬이 바뀌면 다시 처음 건수로.
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const [shownFor, setShownFor] = useState({ filters, sort });
+  if (shownFor.filters !== filters || shownFor.sort !== sort) {
+    setShownFor({ filters, sort });
+    setShown(PAGE_SIZE);
+  }
+  const page = visible.slice(0, shown);
+  const statusTabs: { value: StatusFilter; label: string }[] = [
+    { value: "all", label: "전체" },
+    { value: "unpaid", label: "미입금" },
+    { value: "paid", label: "입금완료" },
   ];
   const sum = (list: InvoiceRowData[]) => list.reduce((s, r) => s + r.amount, 0);
 
@@ -146,7 +153,7 @@ export function InvoiceList({
                     on ? "border-[var(--color-primary)] bg-[var(--color-hover)] text-[var(--color-primary)]" : "border-[var(--color-border)] text-[var(--color-muted)]"
                   }`}
                 >
-                  {t.label} {t.count}
+                  {t.label}
                 </button>
               );
             })}
@@ -179,7 +186,7 @@ export function InvoiceList({
               </tr>
             </thead>
             <tbody>
-              {visible.map((r) => (
+              {page.map((r) => (
                 <InvoiceRow
                   key={r.id}
                   row={r}
@@ -192,6 +199,17 @@ export function InvoiceList({
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {visible.length > page.length && (
+        <div className="border-t border-[var(--color-border)] p-3 text-center">
+          <button
+            type="button"
+            onClick={() => setShown((n) => n + PAGE_SIZE)}
+            className="h-[38px] rounded-[10px] border border-[var(--color-border)] px-5 text-sm text-[var(--color-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-fg)]"
+          >
+            더보기 ({visible.length - page.length}건 남음)
+          </button>
         </div>
       )}
       {toast.n > 0 && <Toast key={toast.n} message={toast.text} />}
