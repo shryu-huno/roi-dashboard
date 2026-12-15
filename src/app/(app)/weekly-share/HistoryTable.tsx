@@ -175,19 +175,43 @@ export function HistoryTable({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 상자 없는 한 줄: 왼쪽은 고정메모·미작성, 오른쪽은 버튼 */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-sm text-[var(--color-muted)]">
-        {memos.length > 0 && (
+      {/* 고정메모는 표·버튼과 별개인 자기 구역. 접어도 지우지 않고 숨긴다(작성 중인 메모 유지, [메모]로 바로 이동) */}
+      {memos.length > 0 && (
+        <div className="rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)]">
           <button
             type="button"
             aria-expanded={memoListOpen}
             onClick={() => setMemoListOpen((v) => !v)}
-            className="flex items-center gap-2 font-semibold text-[var(--color-fg)]"
+            className="flex w-full items-center gap-2 px-5 py-3 text-left text-sm font-semibold"
           >
             <span className="text-[var(--color-primary)]">{memoListOpen ? "▾" : "▸"}</span>
             고정메모 {memos.length}곳
           </button>
-        )}
+          <div className={memoListOpen ? "flex flex-col gap-2 border-t border-[var(--color-border)] p-4" : "hidden"}>
+            {memos.map((m) => (
+              <div key={m.clientId} id={`memo-${m.clientId}`}>
+                <FixedNoteBox
+                  clientId={m.clientId}
+                  note={m.note}
+                  canWrite={m.canWrite}
+                  title={`${m.name} 고정메모`}
+                  barLabel={m.name}
+                  openSignal={focus.clientId === m.clientId ? focus.n : 0}
+                  defaultOpen={false}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {singleNote && (singleNote.note?.content || singleNote.canWrite) && (
+        <div className="flex flex-wrap gap-2 px-1">
+          <FixedNoteBox key={singleNote.clientId} {...singleNote} defaultOpen={false} />
+        </div>
+      )}
+
+      {/* 표에 대한 줄: 표 바로 위에 붙인다. 왼쪽은 미작성, 오른쪽은 버튼 */}
+      <div className="-mb-2 flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-sm text-[var(--color-muted)]">
         {single && missing > 0 && <span>미작성 <b className="text-[var(--color-fg)]">{missing}</b>주</span>}
         <div className="ml-auto flex gap-2">
           {collapsible && (
@@ -200,33 +224,12 @@ export function HistoryTable({
             </button>
           )}
           <button type="button" disabled={!copyable} onClick={() => setModal(true)} className={toolBtn}>
-            텍스트로 복사
+            텍스트 복사
           </button>
         </div>
-        {/* 고정메모는 첫 줄 아래에서 폭을 다 쓴다(상자 쪽이 order-last basis-full) */}
-        {singleNote && <FixedNoteBox key={singleNote.clientId} {...singleNote} defaultOpen={false} />}
       </div>
 
       {msg && <p role="status" className="rounded-[10px] border border-[var(--color-danger)] px-4 py-2 text-sm text-[var(--color-danger)]">{msg}</p>}
-
-      {/* 접어도 지우지 않고 숨긴다(작성 중인 메모 유지, [메모]로 바로 이동) */}
-      {memos.length > 0 && (
-        <div className={memoListOpen ? "flex flex-col gap-2 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4" : "hidden"}>
-          {memos.map((m) => (
-            <div key={m.clientId} id={`memo-${m.clientId}`}>
-              <FixedNoteBox
-                clientId={m.clientId}
-                note={m.note}
-                canWrite={m.canWrite}
-                title={`${m.name} 고정메모`}
-                barLabel={m.name}
-                openSignal={focus.clientId === m.clientId ? focus.n : 0}
-                defaultOpen={false}
-              />
-            </div>
-          ))}
-        </div>
-      )}
 
       {view.length === 0 ? (
         <p className="rounded-[14px] border border-dashed border-[var(--color-border)] p-8 text-center text-[var(--color-muted)]">
@@ -306,7 +309,7 @@ export function HistoryTable({
                         <Fragment key={r.key}>
                           {showWeekRow && (
                             <tr className="border-b border-[var(--color-border)] bg-[var(--color-hover)]">
-                              <td colSpan={cols} className="px-5 py-2 text-sm">
+                              <td colSpan={cols} className="px-5 py-2 text-sm tabular-nums">
                                 {collapsible ? (
                                   <button
                                     type="button"
