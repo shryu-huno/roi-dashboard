@@ -146,6 +146,7 @@ export const performanceBatchSchema = z.object({
         message: "횟수 또는 금액 중 하나만 입력하세요.",
       }),
   ),
+  clearTaskIds: z.array(z.string().min(1)).default([]),
 });
 
 export const expenseSchema = z.object({
@@ -163,6 +164,7 @@ export const invoiceSchema = z.object({
   amount: nonNegInt,
   issueDate: z.coerce.date(),
   note: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(500).nullable()),
+  paidDate: z.preprocess((v) => (v === "" ? null : v), z.coerce.date().nullable().optional()),
 });
 
 // 입금 확인: 입금일자만 받는다("YYYY-MM-DD").

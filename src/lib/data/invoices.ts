@@ -7,6 +7,7 @@ export type InvoiceInput = {
   amount: number; // VAT 포함(gross)
   issueDate: Date;
   note?: string | null;
+  paidDate?: Date | null; // 수정할 때만. undefined면 그대로, null이면 입금 취소(미입금)
 };
 
 // 청구 리스트 한 행. 입력값 + 고객사에서 파생한 사업자 구분·담당 PM.
@@ -63,7 +64,7 @@ export async function createInvoice(ctx: RlsContext, input: InvoiceInput): Promi
       }),
     );
   } catch {
-    return { ok: false, error: "청구를 저장할 수 없거나 권한이 없습니다." };
+    return { ok: false, error: "청구를 저장할 수 없거나 권한이 없어요." };
   }
   return { ok: true };
 }
@@ -72,22 +73,22 @@ export async function updateInvoice(ctx: RlsContext, id: string, input: InvoiceI
   const result = await withRLS(ctx, (tx) =>
     tx.invoice.updateMany({
       where: { id },
-      data: { clientId: input.clientId, amount: input.amount, issueDate: input.issueDate, note: input.note ?? null },
+      data: { clientId: input.clientId, amount: input.amount, issueDate: input.issueDate, note: input.note ?? null, paidDate: input.paidDate },
     }),
   );
-  if (result.count === 0) return { ok: false, error: "청구를 찾을 수 없거나 권한이 없습니다." };
+  if (result.count === 0) return { ok: false, error: "청구를 찾을 수 없거나 권한이 없어요." };
   return { ok: true };
 }
 
 export async function deleteInvoice(ctx: RlsContext, id: string): Promise<ActionState> {
   const result = await withRLS(ctx, (tx) => tx.invoice.deleteMany({ where: { id } }));
-  if (result.count === 0) return { ok: false, error: "청구를 찾을 수 없거나 권한이 없습니다." };
+  if (result.count === 0) return { ok: false, error: "청구를 찾을 수 없거나 권한이 없어요." };
   return { ok: true };
 }
 
 // 입금 확인: 입금일자를 기록한다. RLS로 접근 불가면 count 0 → ok:false.
 export async function markInvoicePaid(ctx: RlsContext, id: string, paidDate: Date): Promise<ActionState> {
   const result = await withRLS(ctx, (tx) => tx.invoice.updateMany({ where: { id }, data: { paidDate } }));
-  if (result.count === 0) return { ok: false, error: "청구를 찾을 수 없거나 권한이 없습니다." };
+  if (result.count === 0) return { ok: false, error: "청구를 찾을 수 없거나 권한이 없어요." };
   return { ok: true };
 }

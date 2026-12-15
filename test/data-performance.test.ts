@@ -29,6 +29,23 @@ describe("performance data layer", () => {
     taskB1 = (await mkTask(ADMIN, { clientId: clientB, name: "상담", unitPrice: 20000 })).id;
   });
 
+  it("clearTaskIds로 온 과업은 그 달 실적만 지운다", async () => {
+    const base = { clientId: clientA, year: 2026, rows: [{ taskId: taskA1, count: 4, amount: null }] };
+    await upsertPerformanceBatch(ADMIN, { ...base, month: 3 });
+    await upsertPerformanceBatch(ADMIN, { ...base, month: 4 });
+    const res = await upsertPerformanceBatch({ userId: pmA, role: "PM" }, { clientId: clientA, year: 2026, month: 3, rows: [], clearTaskIds: [taskA1] });
+    expect(res.ok).toBe(true);
+    expect(await listPerformance(ADMIN, clientA, 2026, 3)).toHaveLength(0);
+    expect(await listPerformance(ADMIN, clientA, 2026, 4)).toHaveLength(1);
+  });
+
+  it("다른 고객사 과업은 지울 수 없다", async () => {
+    await upsertPerformanceBatch(ADMIN, { clientId: clientB, year: 2026, month: 3, rows: [{ taskId: taskB1, count: 1, amount: null }] });
+    const res = await upsertPerformanceBatch({ userId: pmA, role: "PM" }, { clientId: clientA, year: 2026, month: 3, rows: [], clearTaskIds: [taskB1] });
+    expect(res.ok).toBe(false);
+    expect(await listPerformance(ADMIN, clientB, 2026, 3)).toHaveLength(1);
+  });
+
   it("computes amount = unitPrice * count on save", async () => {
     const res = await upsertPerformanceBatch({ userId: pmA, role: "PM" }, { clientId: clientA, year: 2026, month: 3, rows: [{ taskId: taskA1, count: 4, amount: null }] });
     expect(res.ok).toBe(true);

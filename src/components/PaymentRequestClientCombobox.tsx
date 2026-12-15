@@ -15,12 +15,14 @@ export function PaymentRequestClientCombobox({
   onSelect,
   className = "w-full",
   hasError = false,
+  dropdownStyle = false,
 }: {
   clients: ClientOption[];
   selectedId: string | null;
   onSelect: (client: ClientOption | null) => void;
   className?: string;
   hasError?: boolean;
+  dropdownStyle?: boolean; // 주간 공유의 SelectDropdown과 같은 모양(⌄, 선택 항목 파란색)
 }) {
   const selected = clients.find((c) => c.id === selectedId) ?? null;
   const [query, setQuery] = useState(selected?.name ?? "");
@@ -94,10 +96,15 @@ export function PaymentRequestClientCombobox({
         autoComplete="off"
         role="combobox"
         aria-expanded={open}
-        className={`w-full rounded border ${hasError ? "border-[var(--color-danger)]" : "border-[var(--color-border)]"} px-2 py-1.5 text-center text-sm`}
+        className={`w-full border ${hasError ? "border-[var(--color-danger)]" : "border-[var(--color-border)]"} text-center text-sm ${
+          dropdownStyle
+            ? "h-[38px] rounded-[10px] bg-[var(--color-surface)] px-7 outline-none focus:border-[var(--color-primary)]"
+            : "rounded px-2 py-1.5"
+        }`}
       />
+      {dropdownStyle && <span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm">⌄</span>}
       <FloatingList anchorRef={boxRef} open={open && filtered.length > 0}>
-        <ul className="mt-1 max-h-96 w-full overflow-auto rounded border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg">
+        <ul className={`mt-1 ${dropdownStyle ? "max-h-60" : "max-h-96"} w-full overflow-auto rounded border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg`}>
           {filtered.map((c, i) => (
             <li key={c.id}>
               <button
@@ -107,8 +114,10 @@ export function PaymentRequestClientCombobox({
                   select(c);
                 }}
                 onMouseEnter={() => setHighlight(i)}
-                className={`block w-full px-2 py-1.5 text-center text-sm hover:bg-[var(--color-border)] ${
-                  i === highlight ? "bg-[var(--color-border)]" : ""
+                className={`block w-full px-2 text-center text-sm ${
+                  dropdownStyle
+                    ? `py-2 ${c.id === selectedId ? "bg-[var(--color-primary)] text-white" : i === highlight ? "bg-[var(--color-hover)]" : ""}`
+                    : `py-1.5 hover:bg-[var(--color-border)] ${i === highlight ? "bg-[var(--color-border)]" : ""}`
                 }`}
               >
                 {c.name}

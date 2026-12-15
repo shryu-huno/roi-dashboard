@@ -21,7 +21,7 @@ export async function savePerformance(_prev: ActionState, formData: FormData): P
     else if (key.startsWith("amount_")) { taskId = key.slice("amount_".length); field = "amount"; }
     if (!taskId || !field) continue;
     const raw = String(value).trim();
-    if (raw === "") continue; // 미입력 → 저장 안 함
+    if (raw === "") continue; // 빈칸은 저장 대상이 아니다. 저장된 값을 비운 경우만 아래 clear로 지운다.
     const entry = byTask.get(taskId) ?? {};
     entry[field] = raw;
     byTask.set(taskId, entry);
@@ -35,8 +35,9 @@ export async function savePerformance(_prev: ActionState, formData: FormData): P
     year: formData.get("year"),
     month: formData.get("month"),
     rows,
+    clearTaskIds: formData.getAll("clear"),
   });
-  if (!parsed.success) return { ok: false, error: "입력값이 올바르지 않습니다. 과업별로 횟수 또는 금액 중 하나만 입력하세요(횟수는 0 이상 소수 가능, 금액은 0 이상 정수)." };
+  if (!parsed.success) return { ok: false, error: "입력값을 확인해 주세요. 과업별로 횟수나 금액 중 하나만 넣을 수 있어요(횟수는 0 이상 소수, 금액은 0 이상 정수)." };
 
   const result = await upsertPerformanceBatch(ctx, parsed.data);
   if (!result.ok) return result;

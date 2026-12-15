@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { submitWeeklyAction } from "./actions";
 import { FixedNoteBox } from "./FixedNoteBox";
+import { Toast } from "@/components/Toast";
 import type { FixedNoteView } from "@/lib/data/fixed-note";
 import { describeShareStamp, WEEKLY_TAGS } from "@/lib/weekly-share-view";
 import { formatKstDateTime } from "@/lib/week";
@@ -20,7 +21,7 @@ type Card = {
   message: string | null;
 };
 type OtherDraft = { tags: string[]; thisWeek: string; nextWeek: string; note: string };
-type Banner = { kind: "ok" | "warn" | "error"; text: string };
+type Banner = { kind: "ok" | "warn" | "error"; text: string; n?: number }; // n: 알림을 다시 띄우기 위한 번호
 
 const fromView = (v: WeeklyShareView): Draft => ({ thisWeek: v.thisWeek, nextWeek: v.nextWeek, note: v.note, noSpecial: v.noSpecial });
 const hasContent = (d: Draft) => d.noSpecial || !!(d.thisWeek.trim() || d.nextWeek.trim() || d.note.trim());
@@ -82,7 +83,7 @@ export function WeeklyBatch({
       for (const c of fillable) next[c.id] = { ...prev[c.id], draft: { ...prev[c.id].draft, thisWeek: c.prevNextWeek } };
       return next;
     });
-    setBanner(fillable.length ? null : { kind: "ok", text: "채울 수 있는 빈 칸이 없어요." });
+    setBanner(fillable.length ? null : { kind: "ok", text: "채울 수 있는 빈 칸이 없어요.", n: Date.now() });
   }
 
   function submit() {
@@ -147,7 +148,7 @@ export function WeeklyBatch({
     if (r.other === "saved") parts.push("기타 업무 저장");
     if (r.conflicts.length) parts.push(`${r.conflicts.length}곳은 다른 화면에서 먼저 수정해서 저장하지 않았어요`);
     if (r.rejected.length) parts.push(`${r.rejected.length}곳은 저장할 수 없어요`);
-    setBanner({ kind: r.ok ? "ok" : "warn", text: parts.join(" · ") });
+    setBanner({ kind: r.ok ? "ok" : "warn", text: parts.join(" · "), n: Date.now() });
   }
 
   const written = clients.filter((c) => hasContent(cards[c.id].draft)).length;
@@ -166,13 +167,12 @@ export function WeeklyBatch({
       }
     />
     <div className="flex flex-col gap-4 pb-24">
-      {banner && (
+      {banner?.kind === "ok" && <Toast key={banner.n} message={banner.text} />}
+      {banner && banner.kind !== "ok" && (
         <p
           role="status"
           className={`rounded-[10px] border px-4 py-2 text-sm ${
-            banner.kind === "ok"
-              ? "border-[var(--color-primary)] text-[var(--color-primary)]"
-              : banner.kind === "warn"
+            banner.kind === "warn"
                 ? "border-amber-400 text-amber-700"
                 : "border-[var(--color-danger)] text-[var(--color-danger)]"
           }`}

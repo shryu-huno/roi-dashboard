@@ -12,12 +12,14 @@ export function ClientCombobox({
   defaultClientId,
   className = "w-56",
   onSelect,
+  dropdownStyle = false,
 }: {
   clients: Client[];
   defaultClientId?: string;
   className?: string;
   // 목록에서 고객사를 고른 즉시 호출(폼 제출 없이 바로 이동하는 화면용). 입력만 바꾸는 동안에는 호출하지 않는다.
   onSelect?: (clientId: string) => void;
+  dropdownStyle?: boolean; // 주간 공유의 SelectDropdown과 같은 모양(⌄, 선택 항목 파란색)
 }) {
   const selected = clients.find((c) => c.id === defaultClientId);
   const [clientId, setClientId] = useState(selected?.id ?? "");
@@ -99,8 +101,11 @@ export function ClientCombobox({
         role="combobox"
         aria-expanded={open}
         aria-controls="client-combobox-list"
-        className="w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-center text-sm"
+        className={`w-full border border-[var(--color-border)] bg-[var(--color-surface)] text-center text-sm ${
+          dropdownStyle ? "h-[38px] rounded-[10px] px-7 outline-none focus:border-[var(--color-primary)]" : "rounded px-3 py-2"
+        }`}
       />
+      {dropdownStyle && <span aria-hidden className="pointer-events-none absolute right-3 top-[19px] -translate-y-1/2 text-sm">⌄</span>}
       {open && filtered.length > 0 && (
         <ul id="client-combobox-list" ref={listRef} className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg">
           {filtered.map((c, i) => (
@@ -112,8 +117,10 @@ export function ClientCombobox({
                   select(c);
                 }}
                 onMouseEnter={() => setHighlight(i)}
-                className={`block w-full px-3 py-2 text-center text-sm hover:bg-[var(--color-border)] ${
-                  i === highlight ? "bg-[var(--color-border)]" : ""
+                className={`block w-full px-3 py-2 text-center text-sm ${
+                  dropdownStyle
+                    ? c.id === clientId ? "bg-[var(--color-primary)] text-white" : i === highlight ? "bg-[var(--color-hover)]" : ""
+                    : `hover:bg-[var(--color-border)] ${i === highlight ? "bg-[var(--color-border)]" : ""}`
                 }`}
               >
                 {c.name}
