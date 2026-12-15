@@ -139,6 +139,8 @@ export function HistoryTable({
       }
       setEditing(null);
       router.refresh();
+      setToast("저장했어요");
+      setTimeout(() => setToast(null), 3000);
     });
   }
 

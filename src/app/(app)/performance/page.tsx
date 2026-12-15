@@ -57,9 +57,9 @@ export default async function PerformancePage({
       />
 
       {!clientId ? (
-        <p className="text-[var(--color-muted)]">고객사를 조회하세요.</p>
+        <p className="text-[var(--color-muted)]">고객사를 조회해 주세요.</p>
       ) : tasks.length === 0 ? (
-        <p className="text-[var(--color-muted)]">등록된 과업이 없습니다. 설정에서 과업을 먼저 등록하세요.</p>
+        <p className="text-[var(--color-muted)]">등록된 과업이 없어요. 설정에서 과업을 먼저 등록해 주세요.</p>
       ) : (
         <>
           <PerformanceGrid
@@ -67,61 +67,18 @@ export default async function PerformancePage({
             clientId={clientId}
             year={year}
             month={month}
-            tasks={tasks.map((t) => ({ id: t.id, name: t.name, unitPrice: t.unitPrice }))}
+            tasks={tasks.map((t) => ({
+              id: t.id,
+              name: t.name,
+              unitPrice: t.unitPrice,
+              contractCount: t.contractCount,
+              contractAmount: t.contractAmount,
+              totalCount: totalsByTask.get(t.id)?.totalCount ?? 0,
+              totalAmount: totalsByTask.get(t.id)?.totalAmount ?? 0,
+            }))}
             initialCounts={initialCounts}
             initialAmounts={initialAmounts}
           />
-
-          <div className="mb-2 mt-10">
-            <h2 className="text-[18px] font-medium text-black">프로젝트 누적</h2>
-          </div>
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-[var(--color-border)] text-left text-[var(--color-muted)]">
-                <th className="py-2">과업</th>
-                <th className="text-right">누적 횟수</th>
-                <th className="text-right">계약 횟수</th>
-                <th className="text-right">누적 금액</th>
-                <th className="text-right">계약금</th>
-                <th className="text-right">달성률</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tasks.map((t) => {
-                const tot = totalsByTask.get(t.id);
-                const cumCount = tot?.totalCount ?? 0;
-                const cumAmount = tot?.totalAmount ?? 0;
-                // 계약금 기준 우선(금액 모드 과업 대응). 횟수 과업은 계약금=단가×계약횟수라 결과 동일.
-                const rate = t.contractAmount
-                  ? Math.round((cumAmount / t.contractAmount) * 100)
-                  : (t.contractCount ? Math.round((cumCount / t.contractCount) * 100) : null);
-                return (
-                  <tr key={t.id} className="border-b border-[var(--color-border)]">
-                    <td className="py-2">{t.name}</td>
-                    <td className="text-right">{cumCount.toLocaleString("ko-KR")}</td>
-                    <td className="text-right">{t.contractCount == null ? "—" : t.contractCount.toLocaleString("ko-KR")}</td>
-                    <td className="text-right">{cumAmount.toLocaleString("ko-KR")}</td>
-                    <td className="text-right">{t.contractAmount == null ? "—" : t.contractAmount.toLocaleString("ko-KR")}</td>
-                    <td className="text-right">{rate == null ? "—" : `${rate}%`}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="font-medium">
-                <td className="py-2">합계</td>
-                <td className="text-right">{tasks.reduce((s, t) => s + (totalsByTask.get(t.id)?.totalCount ?? 0), 0).toLocaleString("ko-KR")}</td>
-                <td className="text-right">{tasks.reduce((s, t) => s + (t.contractCount ?? 0), 0).toLocaleString("ko-KR")}</td>
-                <td className="text-right">{tasks.reduce((s, t) => s + (totalsByTask.get(t.id)?.totalAmount ?? 0), 0).toLocaleString("ko-KR")}</td>
-                <td className="text-right">{tasks.reduce((s, t) => s + (t.contractAmount ?? 0), 0).toLocaleString("ko-KR")}</td>
-                <td className="text-right">{(() => {
-                  const amt = tasks.reduce((s, t) => s + (totalsByTask.get(t.id)?.totalAmount ?? 0), 0);
-                  const con = tasks.reduce((s, t) => s + (t.contractAmount ?? 0), 0);
-                  return con ? `${Math.round((amt / con) * 100)}%` : "—";
-                })()}</td>
-              </tr>
-            </tfoot>
-          </table>
         </>
       )}
     </div>

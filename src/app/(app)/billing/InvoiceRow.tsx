@@ -7,6 +7,7 @@ import { PaymentRequestClientCombobox } from "@/components/PaymentRequestClientC
 import { formatThousands, formatWon, digitsOnly } from "@/lib/format";
 import { updateInvoiceAction, deleteInvoiceAction } from "./actions";
 import { PaymentConfirmModal } from "./PaymentConfirmModal";
+import { AMOUNT, TD, TEXT } from "@/components/table-style";
 
 const ymd = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
 
@@ -16,12 +17,14 @@ export function InvoiceRow({
   isEditing,
   onStartEdit,
   onStopEdit,
+  onDone,
 }: {
   row: InvoiceRowData;
   clients: { id: string; name: string }[];
   isEditing: boolean;
   onStartEdit: () => void;
   onStopEdit: () => void;
+  onDone: (message: string) => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -32,31 +35,35 @@ export function InvoiceRow({
   const [amount, setAmount] = useState(formatThousands(row.amount));
   const [issueDate, setIssueDate] = useState(ymd(row.issueDate));
   const [note, setNote] = useState(row.note ?? "");
+  const [paidDate, setPaidDate] = useState(row.paidDate ? ymd(row.paidDate) : "");
 
   const paid = row.paidDate != null;
-  const cellCls = "px-3 py-2 whitespace-nowrap align-top";
-  const inputCls = "rounded border border-[var(--color-border)] px-2 py-1 text-sm";
+  const inputCls = "w-full rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-sm";
 
-  // 관리 버튼: 각각 녹색/연홍색/파란색 상자 + 흰 텍스트. 호버 시 상자는 흰색(테두리 유지), 텍스트는 상자색.
-  const btnBase = "rounded border px-2 py-1 text-xs transition-colors disabled:opacity-60";
-  const btnEdit = `${btnBase} border-[var(--color-success)] bg-[var(--color-success)] text-white hover:bg-white hover:text-[var(--color-success)]`;
-  const btnDelete = `${btnBase} border-[var(--color-danger)] bg-[var(--color-danger)] text-white hover:bg-white hover:text-[var(--color-danger)]`;
-  const btnPay = `${btnBase} border-[var(--color-primary)] bg-[var(--color-primary)] text-white hover:bg-white hover:text-[var(--color-primary)]`;
+  // 관리 버튼: 각각 녹색/연홍색/파란색 상자 + 흰 텍스트. 호버 시 색은 유지하고 조금 진해진다.
+  const btnBase = "rounded border px-2 py-1 text-xs transition hover:brightness-90 disabled:opacity-60";
+  const btnEdit = `${btnBase} border-[var(--color-success)] bg-[var(--color-success)] text-white`;
+  const btnDelete = `${btnBase} border-[var(--color-danger)] bg-[var(--color-danger)] text-white`;
+  const btnPay = `${btnBase} border-[var(--color-primary)] bg-[var(--color-primary)] text-white`;
 
   function startEdit() {
     setClientId(row.clientId);
     setAmount(formatThousands(row.amount));
     setIssueDate(ymd(row.issueDate));
     setNote(row.note ?? "");
+    setPaidDate(row.paidDate ? ymd(row.paidDate) : "");
     setError(null);
     onStartEdit();
   }
 
   function handleSave() {
-    if (!clientId) return setError("고객사를 선택하세요.");
-    if (digitsOnly(amount) === "") return setError("청구금액을 입력하세요.");
-    if (!issueDate) return setError("발행일자를 입력하세요.");
+    if (!clientId) return setError("고객사를 선택해 주세요.");
+    if (digitsOnly(amount) === "") return setError("청구금액을 입력해 주세요.");
+    if (!issueDate) return setError("발행일자를 입력해 주세요.");
+    // 날짜 칸은 덜 입력해도 빈 값이 되므로, 입금 취소는 한 번 더 확인한다.
+    if (paid && !paidDate && !confirm("입금일자를 지우면 미입금으로 바뀝니다. 저장할까요?")) return;
     const fd = new FormData();
+    if (paid) fd.set("paidDate", paidDate);
     fd.set("clientId", clientId);
     fd.set("amount", amount);
     fd.set("issueDate", issueDate);
@@ -67,47 +74,59 @@ export function InvoiceRow({
       if (res.ok) {
         router.refresh();
         onStopEdit();
+        onDone("저장했어요");
       } else {
-        setError(res.error ?? "수정 중 오류가 발생했습니다.");
+        setError(res.error ?? "수정하지 못했어요.");
       }
     });
   }
 
   function handleDelete() {
-    if (!confirm(`'${row.clientName}' 청구(${formatWon(row.amount)})를 삭제하시겠습니까?`)) return;
+    if (!confirm(`'${row.clientName}' 청구(${formatWon(row.amount)})를 삭제할까요?`)) return;
     setError(null);
     startTransition(async () => {
       const res = await deleteInvoiceAction(row.id);
-      if (res.ok) router.refresh();
-      else setError(res.error ?? "삭제 중 오류가 발생했습니다.");
+      if (res.ok) {
+        onDone("삭제했어요");
+        router.refresh();
+      } else setError(res.error ?? "삭제하지 못했어요.");
     });
   }
 
   if (isEditing) {
     return (
       <tr className="border-b border-[var(--color-border)] bg-[var(--color-hover)]">
-        <td className={cellCls}>
-          <div className="w-44">
-            <PaymentRequestClientCombobox clients={clients} selectedId={clientId} onSelect={(c) => setClientId(c?.id ?? null)} />
+        <td className={TD}>
+          <div>
+            <PaymentRequestClientCombobox dropdownStyle clients={clients} selectedId={clientId} onSelect={(c) => setClientId(c?.id ?? null)} />
           </div>
         </td>
-        <td className={cellCls}>{row.businessType ?? "—"}</td>
-        <td className={cellCls}>{row.pmLabel}</td>
-        <td className={`${cellCls} text-right`}>
-          <input inputMode="numeric" value={amount} onChange={(e) => setAmount(formatThousands(e.target.value))} className={`${inputCls} w-32 text-right`} />
+        <td className={TD}>{row.businessType ?? "—"}</td>
+        <td className={TD}>{row.pmLabel}</td>
+        <td className={AMOUNT}>
+          <input inputMode="numeric" value={amount} onChange={(e) => setAmount(formatThousands(e.target.value))} className={`${inputCls} text-right`} />
         </td>
-        <td className={cellCls}>
-          <input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} className={`${inputCls} w-40`} />
+        <td className={TD}>
+          <input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} className={inputCls} />
         </td>
-        <td className={cellCls}>{paid ? ymd(row.paidDate!) : "미입금"}</td>
-        <td className={cellCls}>
-          <input type="text" value={note} onChange={(e) => setNote(e.target.value)} className={`${inputCls} w-48`} />
+        <td className={TD}>
+          {paid ? (
+            <>
+              <input type="date" aria-label="입금일자" value={paidDate} onChange={(e) => setPaidDate(e.target.value)} className={inputCls} />
+              <span className="mt-1 block text-xs text-[var(--color-muted)]">비우면 미입금</span>
+            </>
+          ) : (
+            "미입금"
+          )}
         </td>
-        <td className={cellCls}>
-          <div className="flex flex-col items-start gap-1">
+        <td className={TD}>
+          <input type="text" value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} />
+        </td>
+        <td className={TD}>
+          <div className="flex flex-col items-center gap-1">
             <div className="flex gap-2">
               <button type="button" onClick={handleSave} disabled={pending} className="rounded bg-[var(--color-primary)] px-2 py-1 text-xs text-white disabled:opacity-60">
-                {pending ? "저장 중..." : "저장"}
+                {pending ? "저장 중…" : "저장"}
               </button>
               <button type="button" onClick={onStopEdit} disabled={pending} className="rounded border border-[var(--color-border)] px-2 py-1 text-xs">취소</button>
             </div>
@@ -120,33 +139,33 @@ export function InvoiceRow({
 
   return (
     <>
-      <tr className={`border-b border-[var(--color-border)] ${paid ? "bg-emerald-50" : ""}`}>
-        <td className={cellCls}>{row.clientName}</td>
-        <td className={cellCls}>{row.businessType ?? "—"}</td>
-        <td className={cellCls}>{row.pmLabel}</td>
-        <td className={`${cellCls} text-right`}>{formatWon(row.amount)}</td>
-        <td className={cellCls}>{ymd(row.issueDate)}</td>
-        <td className={cellCls}>
+      <tr className="border-b border-[var(--color-border)]">
+        <td className={`${TD} font-semibold`}>{row.clientName}</td>
+        <td className={TD}>{row.businessType ?? "—"}</td>
+        <td className={TD}>{row.pmLabel}</td>
+        <td className={AMOUNT}>{formatWon(row.amount)}</td>
+        <td className={TD}>{ymd(row.issueDate)}</td>
+        <td className={TD}>
           {paid ? (
-            <span className="inline-flex items-center gap-1">
-              <span className="rounded bg-[var(--color-success)] px-1.5 py-0.5 text-xs text-white">입금완료</span>
+            <span className="inline-flex flex-wrap items-center justify-center gap-1">
+              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">입금완료</span>
               {ymd(row.paidDate!)}
             </span>
           ) : (
             <span className="text-[var(--color-muted)]">미입금</span>
           )}
         </td>
-        <td className={cellCls}>{row.note ?? "—"}</td>
-        <td className={cellCls}>
-          <div className="flex flex-col items-start gap-1">
-            <div className="flex gap-2">
+        <td className={TEXT}>{row.note ?? <span className="block text-center">—</span>}</td>
+        <td className={TD}>
+          <div className="flex flex-col items-center gap-1">
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <button type="button" onClick={startEdit} className={btnEdit}>수정</button>
               <button type="button" onClick={handleDelete} disabled={pending} className={btnDelete}>삭제</button>
               {!paid && (
                 <button type="button" onClick={() => setShowPay(true)} className={btnPay}>입금 확인</button>
               )}
             </div>
-            {error && <p className="whitespace-normal text-xs text-[var(--color-danger)]">{error}</p>}
+            {error && <p className="text-xs text-[var(--color-danger)]">{error}</p>}
           </div>
         </td>
       </tr>
@@ -157,6 +176,7 @@ export function InvoiceRow({
           amount={row.amount}
           defaultDate={paid ? ymd(row.paidDate!) : ""}
           onClose={() => setShowPay(false)}
+          onDone={onDone}
         />
       )}
     </>

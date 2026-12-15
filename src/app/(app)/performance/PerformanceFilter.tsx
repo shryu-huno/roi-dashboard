@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { ClientCombobox } from "@/components/ClientCombobox";
 import { CommitInput } from "@/components/CommitInput";
+import { FIELD } from "../weekly-share/filter-style";
 import { addMonths, parseYearInput, parseMonthInput, YEAR_MIN, YEAR_MAX, type Ym } from "@/lib/month-range";
 
 const stepBtn =
@@ -36,26 +37,26 @@ export function PerformanceFilter({
   const nextMonth = addMonths(current, 1);
 
   return (
-    <div className="mb-6 flex flex-wrap items-end gap-4 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-      <label className="flex flex-col text-xs text-[var(--color-muted)]">
+    <div className="mb-4 flex flex-wrap items-end gap-4 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+      <label className={FIELD}>
         고객사
-        <ClientCombobox clients={clients} defaultClientId={clientId} className="w-56" onSelect={(id) => go({ clientId: id })} />
+        <ClientCombobox dropdownStyle clients={clients} defaultClientId={clientId} className="mt-0.5 w-80" onSelect={(id) => go({ clientId: id })} />
       </label>
 
-      <div className="flex flex-col text-xs text-[var(--color-muted)]">
+      <div className={FIELD}>
         연도
-        <div className="mt-1 flex items-center gap-1.5">
+        <div className="mt-1.5 flex items-center gap-1.5">
           <button type="button" aria-label="이전 연도" className={stepBtn} disabled={year <= YEAR_MIN} onClick={() => go({ ym: { year: year - 1, month } })}>‹</button>
-          <CommitInput label="연도" value={year} parse={parseYearInput} onCommit={(y) => go({ ym: { year: y, month } })} suffix="년" className="w-28 pl-3 pr-7" />
+          <CommitInput label="연도" value={year} parse={parseYearInput} onCommit={(y) => go({ ym: { year: y, month } })} className="w-20" />
           <button type="button" aria-label="다음 연도" className={stepBtn} disabled={year >= YEAR_MAX} onClick={() => go({ ym: { year: year + 1, month } })}>›</button>
         </div>
       </div>
 
-      <div className="flex flex-col text-xs text-[var(--color-muted)]">
+      <div className={FIELD}>
         월
-        <div className="mt-1 flex items-center gap-1.5">
+        <div className="mt-1.5 flex items-center gap-1.5">
           <button type="button" aria-label="이전 달" className={stepBtn} disabled={!inRange(prevMonth)} onClick={() => go({ ym: prevMonth })}>‹</button>
-          <CommitInput label="월" value={month} parse={parseMonthInput} onCommit={(m) => go({ ym: { year, month: m } })} suffix="월" className="w-28 pl-3 pr-7" />
+          <CommitInput label="월" value={month} parse={parseMonthInput} onCommit={(m) => go({ ym: { year, month: m } })} className="w-20" />
           <button type="button" aria-label="다음 달" className={stepBtn} disabled={!inRange(nextMonth)} onClick={() => go({ ym: nextMonth })}>›</button>
         </div>
       </div>

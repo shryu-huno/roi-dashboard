@@ -39,6 +39,21 @@ describe("invoices data layer", () => {
     });
   });
 
+  it("updateInvoice는 입금일자를 고치거나(null이면 미입금) 안 주면 그대로 둔다", async () => {
+    const input = { clientId: clientA, amount: 10000, issueDate: new Date("2026-03-10") };
+    await createInvoice(ADMIN, input);
+    const id = (await listInvoices(ADMIN))[0].id;
+    await markInvoicePaid(ADMIN, id, new Date("2026-04-01"));
+    const paid = async () => (await listInvoices(ADMIN))[0].paidDate;
+
+    await updateInvoice(ADMIN, id, input);
+    expect(await paid()).toEqual(new Date("2026-04-01"));
+    await updateInvoice(ADMIN, id, { ...input, paidDate: new Date("2026-04-05") });
+    expect(await paid()).toEqual(new Date("2026-04-05"));
+    await updateInvoice(ADMIN, id, { ...input, paidDate: null });
+    expect(await paid()).toBeNull();
+  });
+
   it("markInvoicePaid records the deposit date", async () => {
     await createInvoice(ADMIN, { clientId: clientA, amount: 10000, issueDate: new Date("2026-03-10") });
     const id = (await listInvoices(ADMIN))[0].id;

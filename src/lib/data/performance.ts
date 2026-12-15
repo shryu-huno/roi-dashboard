@@ -16,6 +16,8 @@ export type PerformanceBatchInput = {
   month: number;
   // 과업별 택일: count(횟수 모드) 또는 amount(금액 직접입력 모드) 중 정확히 한쪽만 non-null.
   rows: { taskId: string; count: number | null; amount: number | null }[];
+  // 저장돼 있던 값을 비운 과업. 처음부터 빈칸이던 과업은 여기 없으므로 지우지 않는다.
+  clearTaskIds?: string[];
 };
 
 export function listPerformance(ctx: RlsContext, clientId: string, year: number, month: number) {
@@ -106,10 +108,15 @@ export function upsertPerformanceBatch(ctx: RlsContext, input: PerformanceBatchI
         update: { count, amount },
       });
     }
+    for (const taskId of input.clearTaskIds ?? []) {
+      const task = await tx.task.findUnique({ where: { id: taskId } });
+      if (!task || task.clientId !== input.clientId) throw new Error(FORBIDDEN);
+      await tx.monthlyPerformance.deleteMany({ where: { taskId, year: input.year, month: input.month } });
+    }
     return { ok: true } as ActionState;
   }).catch((e: unknown) => {
     if (e instanceof Error && e.message === FORBIDDEN) {
-      return { ok: false, error: "과업을 찾을 수 없거나 권한이 없습니다." };
+      return { ok: false, error: "과업을 찾을 수 없거나 권한이 없어요." };
     }
     throw e;
   });
