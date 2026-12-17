@@ -102,12 +102,13 @@ export function SelectDropdown({
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`flex w-full items-center justify-center gap-1 text-center text-sm ${
+        className={`relative flex w-full items-center justify-center text-center text-sm ${
           buttonClassName ?? "rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-2"
         }`}
       >
-        <span className={buttonClassName ? "truncate" : undefined}>{current?.label ?? ""}</span>
-        <span aria-hidden>⌄</span>
+        <span className={`min-w-0 px-3 ${buttonClassName ? "truncate" : ""}`}>{current?.label ?? ""}</span>
+        {/* 화살표는 글자 길이와 상관없이 항상 상자 끝에(고객사 선택 칸과 같은 자리) */}
+        <span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">⌄</span>
       </button>
       <FloatingList anchorRef={boxRef} open={open}>
         <ul ref={listRef} role="listbox" className="max-h-60 w-max min-w-full overflow-auto rounded border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg">
