@@ -159,10 +159,8 @@ export function InvoiceRow({
         <td className={TD}>{ymd(row.issueDate)}</td>
         <td className={TD}>
           {paid ? (
-            <span className="inline-flex flex-wrap items-center justify-center gap-1">
-              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">입금완료</span>
-              {ymd(row.paidDate!)}
-            </span>
+            // 배지 대신 날짜 자체를 초록 굵은 글씨로(한 줄 유지)
+            <span title="입금완료" className="font-semibold text-emerald-700">{ymd(row.paidDate!)}</span>
           ) : (
             <span className="text-[var(--color-muted)]">미입금</span>
           )}

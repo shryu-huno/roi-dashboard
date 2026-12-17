@@ -189,14 +189,14 @@ export function InvoiceList({
         <p className="p-8 text-center text-[var(--color-muted)]">조건에 맞는 청구가 없어요.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1300px] table-fixed text-sm tabular-nums">
+          <table className="w-full min-w-[1440px] table-fixed text-sm tabular-nums">
             <colgroup>
-              {[14, 18, 6, 7, 10, 10, 11, 10, 14].map((w, i) => (
+              {[16, 10, 5, 5.5, 11.5, 10, 10, 18, 14].map((w, i) => (
                 <col key={i} style={{ width: `${w}%` }} />
               ))}
             </colgroup>
             <thead>
-              <tr className="border-b border-[var(--color-border)]">
+              <tr className="border-b border-[var(--color-border)] [&>th]:whitespace-nowrap [&>th]:px-1">
                 {sortTh("clientName", "고객사명")}
                 <th className={TH}>프로젝트</th>
                 {sortTh("businessType", "사업자")}
