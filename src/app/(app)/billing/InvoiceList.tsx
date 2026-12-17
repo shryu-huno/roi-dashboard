@@ -147,7 +147,7 @@ export function InvoiceList({
               ...(projects[filters.clientId] ?? []).map((p) => ({ value: p.id, label: p.label })),
               ...(filters.clientId ? [{ value: NO_PROJECT, label: "미지정" }] : []),
             ]}
-            className="mt-1.5 w-80"
+            className="mt-1.5 w-56"
             buttonClassName="h-[38px] rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[var(--color-fg)] disabled:opacity-50"
           />
         </label>
