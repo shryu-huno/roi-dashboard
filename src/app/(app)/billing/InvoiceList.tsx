@@ -191,7 +191,7 @@ export function InvoiceList({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1440px] table-fixed text-sm tabular-nums">
             <colgroup>
-              {[16, 10, 5, 10, 11, 10, 10, 19, 9].map((w, i) => (
+              {[18, 10, 5, 10, 11, 10, 10, 17, 9].map((w, i) => (
                 <col key={i} style={{ width: `${w}%` }} />
               ))}
             </colgroup>

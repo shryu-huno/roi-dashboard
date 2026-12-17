@@ -162,7 +162,7 @@ export function InvoiceRow({
             // 배지 대신 날짜 자체를 초록 굵은 글씨로(한 줄 유지)
             <span title="입금완료" className="font-semibold text-emerald-700">{ymd(row.paidDate!)}</span>
           ) : (
-            <button type="button" onClick={() => setShowPay(true)} className={btnPay}>입금 확인</button>
+            <button type="button" onClick={() => setShowPay(true)} className={btnPay}>입금확인</button>
           )}
         </td>
         <td className={TEXT}>{row.note ?? <span className="block text-center">—</span>}</td>
