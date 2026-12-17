@@ -45,9 +45,9 @@ export function PaymentConfirmModal({
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/45 p-4" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="입금 확인" className="w-full max-w-sm rounded-[14px] bg-[var(--color-surface)] p-5" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="입금확인" className="w-full max-w-sm rounded-[14px] bg-[var(--color-surface)] p-5" onClick={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-semibold">입금 확인</h2>
+          <h2 className="text-base font-semibold">입금확인</h2>
           <button type="button" onClick={onClose} className="text-sm font-medium text-[var(--color-primary)]">닫기</button>
         </div>
 
