@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth/session";
 import { getRlsContext } from "@/lib/context";
 import { parsePeriodParams, PERIOD_OPTIONS_WITH_QUARTERS } from "@/lib/period";
 import { getClientDetail, getClientProjectBreakdown, getClientTaskMatrix } from "@/lib/data/metrics";
-import { loadClientHistoryShares } from "@/lib/data/weekly-share";
+import { listHistoryProjects, loadClientHistoryShares } from "@/lib/data/weekly-share";
 import { loadFixedNotes } from "@/lib/data/fixed-note";
 import { buildHistoryRows } from "@/lib/weekly-history";
 import { yearSpan } from "@/lib/clients/project-span";
@@ -97,14 +97,15 @@ export default async function ClientDetailPage({
     const weeks = [...new Set(shares.map((s) => s.weekStart))];
     const rows = buildHistoryRows({
       pms: [],
-      clientsByPm: { c: [{ id, name: detail.client.name }] },
+      clientsByPm: { c: [{ id, name: detail.client.name, projects: await listHistoryProjects(ctx, id) }] },
       shares,
       others: [],
       weeks,
       clientFilter: id,
       query: "",
     });
-    const PAGE = 10;
+    // 프로젝트별로 묶일 때는 접어서 보므로 쪽을 나누지 않는다(나누면 다른 프로젝트가 다음 쪽에 숨는다).
+    const PAGE = rows.some((r) => r.kind === "client" && r.projectName) ? Math.max(1, rows.length) : 10;
     const totalPages = Math.max(1, Math.ceil(rows.length / PAGE));
     const page = Math.min(Math.max(1, Number(sp.hp) || 1), totalPages);
     const pageRows = rows.slice((page - 1) * PAGE, page * PAGE);

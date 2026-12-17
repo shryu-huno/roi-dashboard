@@ -35,3 +35,6 @@ export function appendPlan(current: string, plan: string): string {
   if (!add || cur.includes(add)) return current;
   return cur ? `${cur}\n${add}` : add;
 }
+
+/** 일지 칸의 식별자. 프로젝트로 나뉘지 않은 칸은 고객사 id 그대로다. */
+export const cardKey = (clientId: string, projectId: string) => (projectId ? `${clientId}|${projectId}` : clientId);

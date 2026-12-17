@@ -487,6 +487,7 @@ model WeeklyShare {
   id          String    @id @default(cuid())
   weekStart   DateTime  @db.Date
   clientId    String
+  projectId   String    @default("") // 겹치는 주에 나눠 쓴 프로젝트. 빈 값 = 나누지 않음
   client      Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   thisWeek    String    @default("")
   nextWeek    String    @default("")
@@ -501,7 +502,7 @@ model WeeklyShare {
   editedAt    DateTime?
   version     Int       @default(1)
 
-  @@unique([weekStart, clientId, createdById])
+  @@unique([weekStart, clientId, createdById, projectId])
   @@index([clientId])
   @@index([weekStart])
 }

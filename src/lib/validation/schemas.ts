@@ -297,6 +297,8 @@ export const weeklySubmitSchema = z.object({
     .array(
       z.object({
         clientId: z.string().min(1),
+        projectId: z.string().default(""), // 겹치는 주의 프로젝트 칸. 빈 값 = 나누지 않음
+        adopt: z.boolean().default(false), // 나누기 전에 쓴 기록을 이 프로젝트 것으로 옮긴다
         thisWeek: z.string(),
         nextWeek: z.string(),
         note: z.string(),
@@ -304,7 +306,7 @@ export const weeklySubmitSchema = z.object({
         version: z.number().int().min(1).nullable(),
       }),
     )
-    .refine((a) => new Set(a.map((e) => e.clientId)).size === a.length, "같은 고객사가 중복되었습니다."),
+    .refine((a) => new Set(a.map((e) => `${e.clientId}|${e.projectId}`)).size === a.length, "같은 고객사가 중복되었습니다."),
   other: z
     .object({
       tags: z

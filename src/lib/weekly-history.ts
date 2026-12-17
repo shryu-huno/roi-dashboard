@@ -3,11 +3,12 @@
 import type { OtherWorkView, WeeklyShareView } from "@/lib/data/weekly-share";
 import type { Ym } from "@/lib/month-range";
 import { inContract, type ContractPeriod } from "@/lib/clients/contract-period";
+import { projectNames } from "@/lib/project-pick";
 import { addWeeks, weekLabel, weekMonth, weekStartOf, weeksOverlappingMonth, type WeekKey } from "@/lib/week";
 
 export type HistoryMode = "week" | "month" | "all" | "range";
 
-export type HistoryShare = WeeklyShareView & { clientId: string; weekStart: string; authorId: string | null };
+export type HistoryShare = WeeklyShareView & { clientId: string; weekStart: string; authorId: string | null; projectId?: string };
 export type HistoryOther = OtherWorkView & { authorId: string | null; weekStart: string };
 
 export type HistoryRow =
@@ -22,6 +23,8 @@ export type HistoryRow =
       clientName: string;
       authorId: string | null; // share의 작성자(수정 권한 판단용). 미작성 행은 null
       share: WeeklyShareView | null; // null = 그 주 미작성(담당자 누구도 쓰지 않음)
+      projectId?: string; // 저장된 칸(수정 저장에 그대로 쓴다). 빈 값 = 나누지 않은 기록
+      projectName?: string; // 고객사의 프로젝트가 2개 이상일 때 묶어 보여 줄 이름
     }
   | {
       kind: "other";
@@ -74,12 +77,32 @@ export function historyWeeks(o: {
 // ---- 행 구성 ----------------------------------------------------------------------------------
 
 type PmInfo = { id: string; name: string; partName: string | null };
-type ClientInfo = { id: string; name: string; projects?: ContractPeriod[] }; // projects가 없으면 계약기간을 따지지 않는다
+export type HistoryProject = ContractPeriod & { id?: string; name?: string | null };
+type ClientInfo = { id: string; name: string; projects?: HistoryProject[] }; // projects가 없으면 계약기간을 따지지 않는다
 
 // 주 목록의 하한(2000-01-02는 일요일). month-range의 YEAR_MIN(2000)과 같은 해.
 const WEEK_FLOOR: WeekKey = "2000-01-02";
 
 const lc = (s: string) => s.toLowerCase();
+
+/** 프로젝트가 2개 이상인 고객사의 묶음. 최근 시작한 것부터. 하나 이하면 묶지 않는다(빈 배열). */
+function groupsOf(c: ClientInfo): { id: string; name: string; period: HistoryProject }[] {
+  const list = c.projects ?? [];
+  if (list.length < 2 || list.some((p) => !p.id)) return [];
+  const names = projectNames(list as Parameters<typeof projectNames>[0]);
+  return list
+    .map((p, i) => ({ id: p.id as string, name: names[i], period: p }))
+    .sort((a, b) => (b.period.contractStart?.getTime() ?? 0) - (a.period.contractStart?.getTime() ?? 0));
+}
+
+/** 기록이 속한 묶음. 나누지 않은 기록은 그 주에 계약 중인 프로젝트 중 먼저 시작한 것(없으면 최근 것). */
+function groupOf(groups: ReturnType<typeof groupsOf>, s: HistoryShare) {
+  return (
+    groups.find((g) => g.id === s.projectId) ??
+    [...groups].reverse().find((g) => inContract([g.period], s.weekStart)) ??
+    groups[0]
+  );
+}
 
 function matchesShare(q: string, clientName: string, v: WeeklyShareView): boolean {
   return lc([v.thisWeek, v.nextWeek, v.note, clientName].join("\n")).includes(q);
@@ -106,7 +129,11 @@ export function buildHistoryRows(o: {
 }): HistoryRow[] {
   const q = lc(o.query.trim());
   const weeksDesc = [...o.weeks].sort().reverse();
-  const shareMap = new Map(o.shares.map((s) => [`${s.authorId}|${s.clientId}|${s.weekStart}`, s]));
+  const shareMap = new Map<string, HistoryShare[]>(); // 작성자·고객사·주 → 그 칸들
+  for (const s of o.shares) {
+    const k = `${s.authorId}|${s.clientId}|${s.weekStart}`;
+    shareMap.set(k, [...(shareMap.get(k) ?? []), s]);
+  }
   const byClientWeek = new Map<string, HistoryShare[]>(); // 고객사·주 → 그 주의 기록들(작성자 이름순)
   for (const s of [...o.shares].sort((a, b) => (a.createdByName ?? "").localeCompare(b.createdByName ?? "", "ko"))) {
     const k = `${s.clientId}|${s.weekStart}`;
@@ -119,22 +146,22 @@ export function buildHistoryRows(o: {
   if (o.clientFilter && o.clientFilter !== "other") {
     const client = Object.values(o.clientsByPm).flat().find((c) => c.id === o.clientFilter);
     if (!client) return [];
-    for (const w of weeksDesc) {
-      const written = byClientWeek.get(`${client.id}|${w}`) ?? [];
-      if (written.length === 0) {
-        if (q || !inContract(client.projects ?? [], w)) continue;
-        rows.push({
-          kind: "client", key: `-|client|${client.id}|${w}`, weekStart: w, pmId: null, pmName: null, partName: null,
-          clientId: client.id, clientName: client.name, authorId: null, share: null,
-        });
-        continue;
-      }
-      for (const s of written) {
-        if (q && !matchesShare(q, client.name, s)) continue;
-        rows.push({
-          kind: "client", key: `-|client|${client.id}|${w}|${s.authorId}`, weekStart: w, pmId: null, pmName: null, partName: null,
-          clientId: client.id, clientName: client.name, authorId: s.authorId, share: stripKeys(s),
-        });
+    const groups = groupsOf(client);
+    for (const g of groups.length ? groups : [null]) {
+      for (const w of weeksDesc) {
+        const all = byClientWeek.get(`${client.id}|${w}`) ?? [];
+        const written = g ? all.filter((s) => groupOf(groups, s).id === g.id) : all;
+        const key = `-|client|${client.id}|${w}${g ? `|${g.id}` : ""}`;
+        const base = { kind: "client" as const, weekStart: w, pmId: null, pmName: null, partName: null, clientId: client.id, clientName: client.name, projectName: g?.name };
+        if (written.length === 0) {
+          if (q || !inContract(g ? [g.period] : client.projects ?? [], w)) continue;
+          rows.push({ ...base, key, authorId: null, share: null });
+          continue;
+        }
+        for (const s of written) {
+          if (q && !matchesShare(q, client.name, s)) continue;
+          rows.push({ ...base, key: `${key}|${s.authorId}`, projectId: s.projectId ?? "", authorId: s.authorId, share: stripKeys(s) });
+        }
       }
     }
     return rows;
@@ -144,13 +171,17 @@ export function buildHistoryRows(o: {
     if (o.clientFilter !== "other") {
       const clients = [...(o.clientsByPm[pm.id] ?? [])].sort((a, b) => a.name.localeCompare(b.name, "ko"));
       for (const c of clients) {
-        for (const w of weeksDesc) {
-          const share = shareMap.get(`${pm.id}|${c.id}|${w}`);
-          if (!share || (q && !matchesShare(q, c.name, share))) continue;
-          rows.push({
-            kind: "client", key: `${pm.id}|client|${c.id}|${w}`, weekStart: w, pmId: pm.id, pmName: pm.name, partName: pm.partName,
-            clientId: c.id, clientName: c.name, authorId: pm.id, share: stripKeys(share),
-          });
+        const groups = groupsOf(c);
+        for (const g of groups.length ? groups : [null]) {
+          for (const w of weeksDesc) {
+            for (const share of shareMap.get(`${pm.id}|${c.id}|${w}`) ?? []) {
+              if ((g && groupOf(groups, share).id !== g.id) || (q && !matchesShare(q, c.name, share))) continue;
+              rows.push({
+                kind: "client", key: `${pm.id}|client|${c.id}|${w}${g ? `|${share.projectId}` : ""}`, weekStart: w, pmId: pm.id, pmName: pm.name, partName: pm.partName,
+                clientId: c.id, clientName: c.name, authorId: pm.id, projectId: share.projectId ?? "", projectName: g?.name, share: stripKeys(share),
+              });
+            }
+          }
         }
       }
     }
@@ -166,8 +197,8 @@ export function buildHistoryRows(o: {
   return rows;
 }
 
-function stripKeys({ clientId: _c, weekStart: _w, authorId: _a, ...view }: HistoryShare): WeeklyShareView {
-  void _c; void _w; void _a;
+function stripKeys({ clientId: _c, weekStart: _w, authorId: _a, projectId: _p, ...view }: HistoryShare): WeeklyShareView {
+  void _c; void _w; void _a; void _p;
   return view;
 }
 function stripOtherKeys({ authorId: _a, weekStart: _w, ...view }: HistoryOther): OtherWorkView {
@@ -255,14 +286,15 @@ export function historyText(
         ind = "    ";
       }
       if (!opt.single) {
-        const group = `${r.pmId ?? "-"}/${r.kind === "client" ? r.clientId : "other"}`;
+        const group = `${r.pmId ?? "-"}/${r.kind === "client" ? `${r.clientId}/${r.projectName ?? ""}` : "other"}`;
         if (group !== lastGroup) {
           lastGroup = group;
           const tags = r.kind === "other" && r.other.tags.length ? ` [${r.other.tags.join(", ")}]` : "";
-          t += `  ▸ ${r.kind === "client" ? r.clientName : "기타 업무"}${tags}\n`;
+          t += `  ▸ ${r.kind === "client" ? [r.clientName, r.projectName].filter(Boolean).join(" · ") : "기타 업무"}${tags}\n`;
         }
         ind = "    ";
       }
+      if (opt.single && r.kind === "client" && r.projectName) t += `${ind}[${r.projectName}]\n`;
       const body = r.kind === "client" ? r.share! : r.other;
       if (r.kind === "client" && r.share!.noSpecial) {
         t += `${ind}- 특이사항 없음\n`;

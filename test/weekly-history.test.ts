@@ -270,3 +270,39 @@ describe("notesForPanel — 표 위에 모아 보여 줄 고정메모의 고객�
     expect(ids([], "없는 말")).toEqual([]);
   });
 });
+
+describe("프로젝트가 2개 이상인 고객사", () => {
+  const d = (s: string) => new Date(`${s}T00:00:00Z`);
+  const projects = [
+    { id: "p1", name: "EAP", contractStart: d("2026-01-01"), contractEnd: d("2026-12-31") },
+    { id: "p2", name: "교육", contractStart: d("2026-11-01"), contractEnd: d("2027-10-31") },
+  ];
+  const share = (weekStart: string, projectId: string, thisWeek: string): HistoryShare => ({
+    clientId: "c", weekStart, authorId: "u", projectId, version: 1, thisWeek, nextWeek: "", note: "", noSpecial: false,
+    createdByName: "김", updatedByName: "김", createdAt: "", updatedAt: "", editedAt: null,
+  });
+  const build = (shares: HistoryShare[], clientFilter: string) =>
+    buildHistoryRows({
+      pms: [{ id: "u", name: "김", partName: null }],
+      clientsByPm: { u: [{ id: "c", name: "가", projects }] },
+      shares, others: [], weeks: ["2026-10-25", "2026-11-01"], clientFilter, query: "",
+    });
+  const brief = (rows: ReturnType<typeof build>) =>
+    rows.map((r) => (r.kind === "client" ? [r.projectName, r.weekStart, r.share?.thisWeek ?? null] : null));
+
+  it("고객사 하나를 보면 최근 시작 프로젝트부터 묶고, 나누지 않은 기록은 그 주의 계약기간으로 넣는다", () => {
+    const rows = build([share("2026-10-25", "", "예전"), share("2026-11-01", "p1", "A"), share("2026-11-01", "p2", "B")], "c");
+    expect(brief(rows)).toEqual([["교육", "2026-11-01", "B"], ["EAP", "2026-11-01", "A"], ["EAP", "2026-10-25", "예전"]]);
+  });
+  it("겹치는 주에 한쪽만 쓰면 다른 쪽은 미작성", () => {
+    const rows = build([share("2026-11-01", "p2", "B")], "c");
+    expect(brief(rows)).toEqual([["교육", "2026-11-01", "B"], ["EAP", "2026-11-01", null], ["EAP", "2026-10-25", null]]);
+  });
+  it("전체 보기: 같은 주의 프로젝트별 기록이 모두 나오고 복사 글에도 이름이 붙는다", () => {
+    const rows = build([share("2026-11-01", "p1", "A"), share("2026-11-01", "p2", "B")], "");
+    expect(brief(rows)).toEqual([["교육", "2026-11-01", "B"], ["EAP", "2026-11-01", "A"]]);
+    const text = historyText(rows, { scope: "s", rangeLabel: "r", grouped: false });
+    expect(text).toContain("▸ 가 · 교육");
+    expect(text).toContain("▸ 가 · EAP");
+  });
+});
