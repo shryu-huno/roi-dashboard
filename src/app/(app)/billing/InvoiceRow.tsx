@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { InvoiceRow as InvoiceRowData } from "@/lib/data/invoices";
+import type { InvoiceRow as InvoiceRowData, ProjectOption } from "@/lib/data/invoices";
+import { ProjectSelect } from "./ProjectSelect";
 import { PaymentRequestClientCombobox } from "@/components/PaymentRequestClientCombobox";
 import { formatThousands, formatWon, digitsOnly } from "@/lib/format";
 import { updateInvoiceAction, deleteInvoiceAction } from "./actions";
@@ -14,6 +15,7 @@ const ymd = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
 export function InvoiceRow({
   row,
   clients,
+  projects,
   isEditing,
   onStartEdit,
   onStopEdit,
@@ -21,6 +23,7 @@ export function InvoiceRow({
 }: {
   row: InvoiceRowData;
   clients: { id: string; name: string }[];
+  projects: Record<string, ProjectOption[]>;
   isEditing: boolean;
   onStartEdit: () => void;
   onStopEdit: () => void;
@@ -32,6 +35,7 @@ export function InvoiceRow({
   const [showPay, setShowPay] = useState(false);
 
   const [clientId, setClientId] = useState<string | null>(row.clientId);
+  const [projectId, setProjectId] = useState(row.projectId ?? "");
   const [amount, setAmount] = useState(formatThousands(row.amount));
   const [issueDate, setIssueDate] = useState(ymd(row.issueDate));
   const [note, setNote] = useState(row.note ?? "");
@@ -48,6 +52,7 @@ export function InvoiceRow({
 
   function startEdit() {
     setClientId(row.clientId);
+    setProjectId(row.projectId ?? "");
     setAmount(formatThousands(row.amount));
     setIssueDate(ymd(row.issueDate));
     setNote(row.note ?? "");
@@ -65,6 +70,7 @@ export function InvoiceRow({
     const fd = new FormData();
     if (paid) fd.set("paidDate", paidDate);
     fd.set("clientId", clientId);
+    fd.set("projectId", projectId);
     fd.set("amount", amount);
     fd.set("issueDate", issueDate);
     fd.set("note", note);
@@ -98,8 +104,11 @@ export function InvoiceRow({
       <tr className="border-b border-[var(--color-border)] bg-[var(--color-hover)]">
         <td className={TD}>
           <div>
-            <PaymentRequestClientCombobox dropdownStyle clients={clients} selectedId={clientId} onSelect={(c) => setClientId(c?.id ?? null)} />
+            <PaymentRequestClientCombobox dropdownStyle clients={clients} selectedId={clientId} onSelect={(c) => { setClientId(c?.id ?? null); setProjectId((c && projects[c.id]?.[0]?.id) || ""); }} />
           </div>
+        </td>
+        <td className={TD}>
+          <ProjectSelect options={clientId ? projects[clientId] ?? [] : []} value={projectId} onChange={setProjectId} disabled={!clientId} className={inputCls} />
         </td>
         <td className={TD}>{row.businessType ?? "—"}</td>
         <td className={TD}>{row.pmLabel}</td>
@@ -141,6 +150,7 @@ export function InvoiceRow({
     <>
       <tr className="border-b border-[var(--color-border)]">
         <td className={`${TD} font-semibold`}>{row.clientName}</td>
+        <td className={TD}>{row.projectLabel ?? <span className="text-[var(--color-muted)]">자동</span>}</td>
         <td className={TD}>{row.businessType ?? "—"}</td>
         <td className={TD}>{row.pmLabel}</td>
         <td className={AMOUNT}>{formatWon(row.amount)}</td>

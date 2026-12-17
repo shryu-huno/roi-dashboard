@@ -221,6 +221,7 @@ model Project {
 
   managers            ProjectManager[]
   tasks               Task[]
+  invoices            Invoice[]
 
   @@index([clientId])
 }
@@ -326,10 +327,13 @@ model Invoice {
   paidDate  DateTime? // 입금일자(null=미입금)
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+  projectId String? // 귀속 프로젝트. null이면 발행일자로 계약기간에 귀속한다.
+  project   Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
   @@index([clientId])
   @@index([issueDate])
   @@index([paidDate])
+  @@index([projectId])
 }
 
 model Expense {

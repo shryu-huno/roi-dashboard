@@ -8,6 +8,7 @@ import { createTask } from "@/lib/data/tasks";
 import { upsertPerformanceBatch } from "@/lib/data/performance";
 import { upsertExpense } from "@/lib/data/expenses";
 import { getPeriodTotals, getContractTotal, getMonthlyTrend, getExpenseBreakdown, getClientSummaries, getPmSummaries, getClientDetail, getClientTaskMatrix, getClientProjectBreakdown, getClientLatestProjectProgress } from "@/lib/data/metrics";
+import { createInvoice } from "@/lib/data/invoices";
 import { attainment } from "@/lib/metrics/formulas";
 
 const ADMIN = { userId: "seed-admin", role: "SUPER_ADMIN" as const };
@@ -564,5 +565,35 @@ describe("metrics: 실적 계약 달성률(전년도 기준 실적)", () => {
     expect(r.contract).toBe(100000);
     expect(r.totalPerformance).toBe(50000);
     expect(attainment(r.totalPerformance, r.contract)).toBeCloseTo(0.5);
+  });
+});
+
+describe("metrics: 청구에 지정한 프로젝트", () => {
+  let c: string, p1: string, p2: string;
+  const d = (s: string) => new Date(`${s}T00:00:00Z`);
+  beforeEach(async () => {
+    await withRLS(ADMIN, async (tx) => { await tx.invoice.deleteMany(); await tx.client.deleteMany(); });
+    c = (await mkClient(ADMIN, { name: "겹침사", contractStart: d("2026-01-01"), contractEnd: d("2026-12-31") })).id;
+    p1 = await projectIdOf(ADMIN, c);
+    p2 = (await createProject(ADMIN, c, { name: "추가", contractStart: d("2026-06-01"), contractEnd: d("2027-05-31"), pmIds: [] })).id;
+    const inv = (projectId: string | null, amount: number, issue: string) =>
+      createInvoice(ADMIN, { clientId: c, projectId, amount, issueDate: d(issue) });
+    await inv(p1, 1000, "2026-07-10"); // 겹치는 달이지만 p1 것
+    await inv(p2, 200, "2026-07-20"); // p2 것
+    await inv(null, 30, "2026-07-25"); // 지정 안 함 → 계약기간으로(지금처럼 둘 다)
+    await inv(p1, 5, "2027-02-01"); // 끝난 뒤 발행한 p1 청구
+  });
+
+  it("프로젝트별 요약: 지정한 청구는 그 프로젝트에만, 계약이 끝난 뒤 발행해도 잡힌다", async () => {
+    const rows = await getClientProjectBreakdown(ADMIN, c, 2026, true);
+    expect(rows.find((r) => r.id === p1)?.billing).toBe(1035);
+    expect(rows.find((r) => r.id === p2)?.billing).toBe(230);
+  });
+
+  it("프로젝트 상세의 월별 청구도 같은 기준", async () => {
+    const july = async (id: string) => (await getClientDetail(ADMIN, c, 2026, "all", true, false, id))!.monthly[6].billing;
+    expect(await july(p1)).toBe(1030);
+    expect(await july(p2)).toBe(230);
+    expect((await getClientDetail(ADMIN, c, 2027, "all", true, false, p1))!.monthly[1].billing).toBe(5);
   });
 });

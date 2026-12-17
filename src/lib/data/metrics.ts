@@ -647,23 +647,28 @@ export function getClientDetail(
     const yearEndExcl = new Date(Date.UTC(year + 1, 0, 1));
     const b = new Map<number, number>();
     const u = new Map<number, number>(); // 발행월별 미입금(paidDate=null) 합
+    // 프로젝트를 지정한 청구는 그 프로젝트에만(계약기간 밖 포함), 지정 없는 청구는 계약기간 창으로.
+    const mine = (projectIdOfInvoice: string | null, month: number) =>
+      !projectId || projectIdOfInvoice === projectId || (projectIdOfInvoice === null && windowMonths.has(month));
     const invBill = await tx.invoice.findMany({
       where: { clientId: id, issueDate: { gte: yearStart, lt: yearEndExcl } },
-      select: { issueDate: true, amount: true, paidDate: true },
+      select: { issueDate: true, amount: true, paidDate: true, projectId: true },
     });
     for (const r of invBill) {
       const m = r.issueDate.getUTCMonth() + 1;
+      if (!mine(r.projectId, m)) continue;
       b.set(m, (b.get(m) ?? 0) + r.amount);
       if (r.paidDate === null) u.set(m, (u.get(m) ?? 0) + r.amount);
     }
     const d = new Map<number, number>();
     const invDep = await tx.invoice.findMany({
       where: { clientId: id, paidDate: { gte: yearStart, lt: yearEndExcl } },
-      select: { paidDate: true, amount: true },
+      select: { paidDate: true, amount: true, projectId: true },
     });
     for (const r of invDep) {
       if (!r.paidDate) continue;
       const m = r.paidDate.getUTCMonth() + 1;
+      if (!mine(r.projectId, m)) continue;
       d.set(m, (d.get(m) ?? 0) + r.amount);
     }
     const expM = await tx.expense.groupBy({
@@ -702,14 +707,14 @@ export function getClientDetail(
     const pTax = map(perfMTaxable), pEx = map(perfMExempt), e = map(expM), cc = map(ccM);
     const monthly: MonthlyRow[] = Array.from({ length: 12 }, (_, i) => {
       const month = i + 1;
-      // 실적은 프로젝트 과업에서 직접 산출(창 무관). 청구·입금·지출은 계약기간 창에 속하는 월만 귀속.
+      // 실적은 프로젝트 과업에서 직접 산출(창 무관). 지출은 계약기간 창에 속하는 월만(청구·입금은 위에서 걸렀다).
       const inWindow = windowMonths.has(month);
       return {
         month,
         performance: withVatSplit(pTax.get(month) ?? 0, pEx.get(month) ?? 0, includeVat),
-        billing: inWindow ? fromGross(b.get(month) ?? 0, includeVat) : 0,
-        deposit: inWindow ? fromGross(d.get(month) ?? 0, includeVat) : 0,
-        unpaid: inWindow ? fromGross(u.get(month) ?? 0, includeVat) : 0,
+        billing: fromGross(b.get(month) ?? 0, includeVat),
+        deposit: fromGross(d.get(month) ?? 0, includeVat),
+        unpaid: fromGross(u.get(month) ?? 0, includeVat),
         // 지출은 부가세 미포함(원장 원값).
         expense: inWindow ? (e.get(month) ?? 0) + (ce.get(month) ?? 0) + (cc.get(month) ?? 0) : 0,
       };
@@ -891,8 +896,16 @@ export function getClientProjectBreakdown(
       // 청구/입금은 Invoice에서 기간 창(from~to, 연속 월)으로 집계: 청구=issueDate, 입금=paidDate.
       const rangeStart = new Date(Date.UTC(from.year, from.month - 1, 1));
       const rangeEndExcl = new Date(Date.UTC(to.year, to.month, 1));
-      const billing = (await tx.invoice.aggregate({ where: { clientId, issueDate: { gte: rangeStart, lt: rangeEndExcl } }, _sum: { amount: true } }))._sum.amount ?? 0;
-      const deposit = (await tx.invoice.aggregate({ where: { clientId, paidDate: { gte: rangeStart, lt: rangeEndExcl } }, _sum: { amount: true } }))._sum.amount ?? 0;
+      // 이 프로젝트를 지정한 청구 + 지정 없이 기간 창에 든 청구. 계약기간 기준에서는 지정한 것은 날짜와 무관하다.
+      const window = { gte: rangeStart, lt: rangeEndExcl };
+      const billing = (await tx.invoice.aggregate({
+        where: { clientId, OR: [{ projectId: null, issueDate: window }, { projectId: p.id, ...(fiscalBasis ? { issueDate: window } : {}) }] },
+        _sum: { amount: true },
+      }))._sum.amount ?? 0;
+      const deposit = (await tx.invoice.aggregate({
+        where: { clientId, OR: [{ projectId: null, paidDate: window }, { projectId: p.id, paidDate: fiscalBasis ? window : { not: null } }] },
+        _sum: { amount: true },
+      }))._sum.amount ?? 0;
       const expense = (await tx.expense.aggregate({ where: { clientId, OR: ym }, _sum: { amount: true } }))._sum.amount ?? 0;
       const consulting = (await tx.consultingExpense.aggregate({
         where: fiscalBasis ? { clientId, OR: ym } : { clientId, sessionDate: sessionDateBetween(from, to) },

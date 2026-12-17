@@ -12,6 +12,7 @@ export async function createInvoiceAction(_prev: ActionState, formData: FormData
   const ctx = getRlsContext(user);
   const parsed = invoiceSchema.safeParse({
     clientId: formData.get("clientId"),
+    projectId: formData.get("projectId"),
     amount: formData.get("amount"),
     issueDate: formData.get("issueDate"),
     note: formData.get("note"),
@@ -28,6 +29,7 @@ export async function updateInvoiceAction(id: string, formData: FormData): Promi
   const ctx = getRlsContext(user);
   const parsed = invoiceSchema.safeParse({
     clientId: formData.get("clientId"),
+    projectId: formData.has("projectId") ? formData.get("projectId") : undefined,
     amount: formData.get("amount"),
     issueDate: formData.get("issueDate"),
     note: formData.get("note"),

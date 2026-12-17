@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { InvoiceRow as InvoiceRowData } from "@/lib/data/invoices";
+import type { InvoiceRow as InvoiceRowData, ProjectOption } from "@/lib/data/invoices";
 import { PaymentRequestClientCombobox } from "@/components/PaymentRequestClientCombobox";
 import { InvoiceRow } from "./InvoiceRow";
 import { Toast } from "@/components/Toast";
@@ -65,9 +65,11 @@ function sortRows(rows: InvoiceRowData[], sort: Sort | null): InvoiceRowData[] {
 export function InvoiceList({
   rows,
   clients,
+  projects,
 }: {
   rows: InvoiceRowData[];
   clients: { id: string; name: string }[];
+  projects: Record<string, ProjectOption[]>;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort | null>(null);
@@ -169,13 +171,14 @@ export function InvoiceList({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1200px] table-fixed text-sm tabular-nums">
             <colgroup>
-              {[20, 7, 7, 11, 11, 14, 14, 16].map((w, i) => (
+              {[14, 14, 6, 7, 10, 10, 12, 12, 15].map((w, i) => (
                 <col key={i} style={{ width: `${w}%` }} />
               ))}
             </colgroup>
             <thead>
               <tr className="border-b border-[var(--color-border)]">
                 {sortTh("clientName", "고객사명")}
+                <th className={TH}>프로젝트</th>
                 {sortTh("businessType", "사업자")}
                 {sortTh("pmLabel", "담당 PM")}
                 {sortTh("amount", "청구금액(VAT 포함)")}
@@ -191,6 +194,7 @@ export function InvoiceList({
                   key={r.id}
                   row={r}
                   clients={clients}
+                  projects={projects}
                   isEditing={editingId === r.id}
                   onStartEdit={() => setEditingId(r.id)}
                   onStopEdit={() => setEditingId(null)}

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { prisma } from "@/lib/db";
 import { withRLS } from "@/lib/rls";
-import { listInvoices, createInvoice, updateInvoice, deleteInvoice, markInvoicePaid } from "@/lib/data/invoices";
+import { listInvoices, createInvoice, updateInvoice, deleteInvoice, markInvoicePaid, listProjectOptions } from "@/lib/data/invoices";
 import { mkClient } from "./factories";
 
 const ADMIN = { userId: "seed-admin", role: "SUPER_ADMIN" as const };
@@ -88,5 +88,56 @@ describe("invoices data layer", () => {
     const res = await createInvoice({ userId: pmA, role: "PM" }, { clientId: clientB, amount: 1000, issueDate: new Date("2026-03-10") });
     expect(res.ok).toBe(false);
     expect(await listInvoices(ADMIN)).toHaveLength(0);
+  });
+});
+
+describe("청구에 프로젝트 지정", () => {
+  let pm: string, clientA: string, clientB: string, projA: string, projB: string;
+  beforeEach(async () => {
+    await reset();
+    pm = (await prisma.user.create({ data: { email: "pmp@huno.kr", name: "PM P", role: "PM", status: "ACTIVE" } })).id;
+    clientA = (await mkClient(ADMIN, { name: "A사", pmIds: [pm] })).id;
+    clientB = (await mkClient(ADMIN, { name: "B사", pmIds: [pm] })).id;
+    projA = (await withRLS(ADMIN, (tx) => tx.project.findFirstOrThrow({ where: { clientId: clientA } }))).id;
+    projB = (await withRLS(ADMIN, (tx) => tx.project.findFirstOrThrow({ where: { clientId: clientB } }))).id;
+  });
+  const base = { amount: 1000, issueDate: new Date("2026-03-10") };
+
+  it("프로젝트를 골라 저장하면 목록에 프로젝트 이름이 나온다", async () => {
+    await withRLS(ADMIN, (tx) => tx.project.update({ where: { id: projA }, data: { name: "2026 EAP" } }));
+    expect(await createInvoice(ADMIN, { clientId: clientA, projectId: projA, ...base })).toEqual({ ok: true });
+    const [row] = await listInvoices(ADMIN);
+    expect(row).toMatchObject({ projectId: projA, projectLabel: "2026 EAP" });
+  });
+
+  it("고르지 않으면 비워 둔다(발행일자로 계약기간에 귀속)", async () => {
+    await createInvoice(ADMIN, { clientId: clientA, ...base });
+    expect((await listInvoices(ADMIN))[0]).toMatchObject({ projectId: null, projectLabel: null });
+  });
+
+  it("다른 고객사의 프로젝트는 저장하지 않는다", async () => {
+    const r = await createInvoice(ADMIN, { clientId: clientA, projectId: projB, ...base });
+    expect(r.ok).toBe(false);
+    expect(await listInvoices(ADMIN)).toHaveLength(0);
+  });
+
+  it("고칠 때도 같은 고객사 프로젝트만 되고, 안 주면 그대로, null이면 지운다", async () => {
+    await createInvoice(ADMIN, { clientId: clientA, projectId: projA, ...base });
+    const id = (await listInvoices(ADMIN))[0].id;
+    expect((await updateInvoice(ADMIN, id, { clientId: clientA, projectId: projB, ...base })).ok).toBe(false);
+    await updateInvoice(ADMIN, id, { clientId: clientA, ...base, amount: 2000 });
+    expect((await listInvoices(ADMIN))[0].projectId).toBe(projA);
+    await updateInvoice(ADMIN, id, { clientId: clientA, projectId: null, ...base });
+    expect((await listInvoices(ADMIN))[0].projectId).toBeNull();
+    // 고객사를 바꾸면 이전 프로젝트는 맞지 않아 거부
+    await updateInvoice(ADMIN, id, { clientId: clientA, projectId: projA, ...base });
+    expect((await updateInvoice(ADMIN, id, { clientId: clientB, projectId: projA, ...base })).ok).toBe(false);
+  });
+
+  it("고객사 프로젝트 선택지는 보관되지 않은 프로젝트만 최근 계약 순으로", async () => {
+    await withRLS(ADMIN, (tx) => tx.project.create({ data: { clientId: clientA, name: "보관됨", deletedAt: new Date() } }));
+    const opts = await listProjectOptions(ADMIN, [clientA, clientB]);
+    expect(opts[clientA].map((p) => p.id)).toEqual([projA]);
+    expect(opts[clientB].map((p) => p.id)).toEqual([projB]);
   });
 });
