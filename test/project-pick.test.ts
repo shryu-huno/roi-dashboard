@@ -15,9 +15,11 @@ describe("projectOptions", () => {
     expect(ids).toEqual(["now", "old", "open", "next", "next2"]);
   });
 
-  it("이름 옆에 계약기간을 붙인다", () => {
+  it("이름만 쓰고, 이름이 같을 때만 계약기간을 붙인다", () => {
     expect(projectOptions([p("a", "EAP", "2026-03-01", "2027-02-28"), p("b", "교육", null, null)], "2026-12-17").map((o) => o.label))
-      .toEqual(["EAP (26.03.01~27.02.28)", "교육"]);
+      .toEqual(["EAP", "교육"]);
+    expect(projectOptions([p("a", "EAP", "2026-01-01", "2026-12-31"), p("b", "EAP", "2025-01-01", "2025-12-31")], "2026-12-17").map((o) => o.label))
+      .toEqual(["EAP 26.01.01~26.12.31", "EAP 25.01.01~25.12.31"]);
   });
 });
 

@@ -19,15 +19,16 @@ const period = (p: Period) =>
 export function projectOptions(projects: PickableProject[], today: string): ProjectOption[] {
   const start = (p: PickableProject) => (p.contractStart ? ymd(p.contractStart) : "");
   const upcoming = (p: PickableProject) => start(p) > today;
-  return [...projects]
+  const sorted = [...projects]
     .sort((a, b) =>
       upcoming(a) !== upcoming(b)
         ? Number(upcoming(a)) - Number(upcoming(b))
         : upcoming(a)
           ? start(a).localeCompare(start(b))
           : start(b).localeCompare(start(a)) || b.createdAt.getTime() - a.createdAt.getTime(),
-    )
-    .map((p) => ({ id: p.id, label: period(p) ? `${p.name} (${period(p)})` : p.name }));
+    );
+  const names = projectNames(sorted);
+  return sorted.map((p, i) => ({ id: p.id, label: names[i] }));
 }
 
 export function projectNames(projects: Period[]): string[] {

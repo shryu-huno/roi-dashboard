@@ -98,6 +98,7 @@ export function SelectDropdown({
             setOpen(false);
           }
         }}
+        title={current?.label}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -109,7 +110,7 @@ export function SelectDropdown({
         <span aria-hidden>⌄</span>
       </button>
       <FloatingList anchorRef={boxRef} open={open}>
-        <ul ref={listRef} role="listbox" className="max-h-60 w-full overflow-auto rounded border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg">
+        <ul ref={listRef} role="listbox" className="max-h-60 w-max min-w-full overflow-auto rounded border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg">
           {options.map((o, i) => (
             <li key={o.value}>
               <button
@@ -122,7 +123,7 @@ export function SelectDropdown({
                   select(o.value);
                 }}
                 onMouseEnter={() => setHighlight(i)}
-                className={`block w-full px-2 py-2 text-center text-sm disabled:opacity-40 ${
+                className={`block w-full whitespace-nowrap px-2 py-2 text-center text-sm disabled:opacity-40 ${
                   o.value === value
                     ? "bg-[var(--color-primary)] text-white"
                     : i === highlight

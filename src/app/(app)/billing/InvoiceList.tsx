@@ -147,7 +147,7 @@ export function InvoiceList({
               ...(projects[filters.clientId] ?? []).map((p) => ({ value: p.id, label: p.label })),
               ...(filters.clientId ? [{ value: NO_PROJECT, label: "미지정" }] : []),
             ]}
-            className="mt-1.5 w-56"
+            className="mt-1.5 w-80"
             buttonClassName="h-[38px] rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[var(--color-fg)] disabled:opacity-50"
           />
         </label>
@@ -189,9 +189,9 @@ export function InvoiceList({
         <p className="p-8 text-center text-[var(--color-muted)]">조건에 맞는 청구가 없어요.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1200px] table-fixed text-sm tabular-nums">
+          <table className="w-full min-w-[1300px] table-fixed text-sm tabular-nums">
             <colgroup>
-              {[14, 14, 6, 7, 10, 10, 12, 12, 15].map((w, i) => (
+              {[14, 18, 6, 7, 10, 10, 11, 10, 14].map((w, i) => (
                 <col key={i} style={{ width: `${w}%` }} />
               ))}
             </colgroup>

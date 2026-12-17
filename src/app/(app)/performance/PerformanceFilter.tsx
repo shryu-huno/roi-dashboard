@@ -58,7 +58,7 @@ export function PerformanceFilter({
             disabled={projects.length === 0}
             onChange={(v) => go({ projectId: v })}
             options={projects.length ? projects.map((p) => ({ value: p.id, label: p.label })) : [{ value: "", label: "없음" }]}
-            className="mt-0.5 w-72"
+            className="mt-0.5 w-80"
             buttonClassName="h-[38px] rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[var(--color-fg)] disabled:opacity-50"
           />
         </label>
