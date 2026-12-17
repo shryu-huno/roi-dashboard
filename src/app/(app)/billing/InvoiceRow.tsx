@@ -35,7 +35,9 @@ export function InvoiceRow({
   const [showPay, setShowPay] = useState(false);
 
   const [clientId, setClientId] = useState<string | null>(row.clientId);
-  const [projectId, setProjectId] = useState(row.projectId ?? "");
+  // 보관된 프로젝트처럼 선택지에 없는 값은 비워서 다시 고르게 한다.
+  const savedProject = projects[row.clientId]?.some((p) => p.id === row.projectId) ? row.projectId! : "";
+  const [projectId, setProjectId] = useState(savedProject);
   const [amount, setAmount] = useState(formatThousands(row.amount));
   const [issueDate, setIssueDate] = useState(ymd(row.issueDate));
   const [note, setNote] = useState(row.note ?? "");
@@ -52,7 +54,7 @@ export function InvoiceRow({
 
   function startEdit() {
     setClientId(row.clientId);
-    setProjectId(row.projectId ?? "");
+    setProjectId(savedProject);
     setAmount(formatThousands(row.amount));
     setIssueDate(ymd(row.issueDate));
     setNote(row.note ?? "");
@@ -150,7 +152,7 @@ export function InvoiceRow({
     <>
       <tr className="border-b border-[var(--color-border)]">
         <td className={`${TD} font-semibold`}>{row.clientName}</td>
-        <td className={TD}>{row.projectLabel ?? <span className="text-[var(--color-muted)]">자동</span>}</td>
+        <td className={TD}>{row.projectLabel ?? <span className="text-[var(--color-muted)]">미지정</span>}</td>
         <td className={TD}>{row.businessType ?? "—"}</td>
         <td className={TD}>{row.pmLabel}</td>
         <td className={AMOUNT}>{formatWon(row.amount)}</td>

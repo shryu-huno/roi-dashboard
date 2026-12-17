@@ -161,7 +161,7 @@ export const expenseSchema = z.object({
 // 계산서 단위 청구(Invoice). amount는 VAT 포함 금액(≥0), issueDate는 "YYYY-MM-DD".
 export const invoiceSchema = z.object({
   clientId: z.string().min(1),
-  projectId: z.preprocess((v) => (v === "" ? null : v), z.string().min(1).nullable().optional()),
+  projectId: z.string({ error: "프로젝트를 선택해 주세요." }).min(1, "프로젝트를 선택해 주세요."),
   amount: nonNegInt,
   issueDate: z.coerce.date(),
   note: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), z.string().trim().max(500).nullable()),
