@@ -162,7 +162,7 @@ export function InvoiceRow({
             // 배지 대신 날짜 자체를 초록 굵은 글씨로(한 줄 유지)
             <span title="입금완료" className="font-semibold text-emerald-700">{ymd(row.paidDate!)}</span>
           ) : (
-            <span className="text-[var(--color-muted)]">미입금</span>
+            <button type="button" onClick={() => setShowPay(true)} className={btnPay}>입금 확인</button>
           )}
         </td>
         <td className={TEXT}>{row.note ?? <span className="block text-center">—</span>}</td>
@@ -171,9 +171,6 @@ export function InvoiceRow({
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button type="button" onClick={startEdit} className={btnEdit}>수정</button>
               <button type="button" onClick={handleDelete} disabled={pending} className={btnDelete}>삭제</button>
-              {!paid && (
-                <button type="button" onClick={() => setShowPay(true)} className={btnPay}>입금 확인</button>
-              )}
             </div>
             {error && <p className="text-xs text-[var(--color-danger)]">{error}</p>}
           </div>
