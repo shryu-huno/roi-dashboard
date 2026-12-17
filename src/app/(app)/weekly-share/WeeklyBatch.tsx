@@ -171,7 +171,7 @@ export function WeeklyBatch({
       {...filter}
       action={
         (clients.some((c) => c.prevNextWeek) || !!prevOtherNextWeek) && (
-          <button type="button" onClick={pullAllPrevious} className="h-10 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm font-medium">
+          <button type="button" onClick={pullAllPrevious} className="h-10 rounded-lg bg-[var(--color-primary)] px-4 text-sm font-semibold text-white">
             지난주 계획 전부 가져오기
           </button>
         )

@@ -175,8 +175,8 @@ export function InvoiceList({
             </colgroup>
             <thead>
               <tr className="border-b border-[var(--color-border)]">
-                {sortTh("clientName", "고객사")}
-                {sortTh("businessType", "사업자 구분")}
+                {sortTh("clientName", "고객사명")}
+                {sortTh("businessType", "사업자")}
                 {sortTh("pmLabel", "담당 PM")}
                 {sortTh("amount", "청구금액(VAT 포함)")}
                 {sortTh("issueDate", "계산서 발행일자")}
