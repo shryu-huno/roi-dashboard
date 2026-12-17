@@ -43,7 +43,7 @@ export type AdminLists = {
 
 /**
  * 고를 수 있는 파트·담당자(PM·파트장) 목록. 최고관리자는 전체, 팀 관리자는 자기 팀 범위.
- * 파트장은 본인 파트 하나와 그 파트의 PM + 본인(구성원)만 — 파트원의 기록을 보고 파트 현황에서 본인 파트를 보기 위한 범위다
+ * 파트장은 본인 파트 하나와 그 파트의 구성원 전원(본인 포함)만 — 파트원의 기록을 보고 파트 현황에서 본인 파트를 보기 위한 범위다
  * (실제 데이터 범위는 DB가 파트장 기준으로 따로 제한한다). 소속 파트가 없으면 파트는 비고 본인만 남는다.
  */
 export async function loadAdminLists(user: SessionUser): Promise<AdminLists> {
@@ -55,7 +55,7 @@ export async function loadAdminLists(user: SessionUser): Promise<AdminLists> {
     if (!me) return { parts: [], pms: [] };
     const members = me.partId
       ? await prisma.user.findMany({
-          where: { role: "PM", status: "ACTIVE", partId: me.partId },
+          where: { status: "ACTIVE", partId: me.partId, id: { not: me.id } }, // 최고관리자 등 역할과 무관하게 파트 전원
           select: { id: true, name: true, email: true, partId: true },
         })
       : [];

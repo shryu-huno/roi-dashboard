@@ -292,6 +292,7 @@ export type WeeklyBatchClient = {
 export type WeeklyBatchData = {
   clients: WeeklyBatchClient[];
   other: OtherWorkView | null;
+  prevOtherNextWeek: string; // 내 지난주 기타 업무의 "다음주" 내용
   weekStatus: Record<string, number>; // 주(일요일) → 누군가 한 명이라도 쓴 고객사 수(주차 칩의 진행 점)
   weekTotal: Record<string, number>; // 주(일요일) → 그 주에 보여 주는 고객사 수
 };
@@ -315,7 +316,7 @@ export function loadWeeklyBatch(
     const weekStart = toDate(p.weekStart);
     const prevWeekStart = toDate(p.prevWeekStart);
 
-    const [shares, grouped, other] = await Promise.all([
+    const [shares, grouped, other, prevOther] = await Promise.all([
       tx.weeklyShare.findMany({
         where: { clientId: { in: ids }, weekStart: { in: [weekStart, prevWeekStart] } },
         include: shareInclude,
@@ -326,6 +327,7 @@ export function loadWeeklyBatch(
         where: { clientId: { in: ids }, weekStart: { in: p.weeks.map(toDate) } },
       }),
       tx.weeklyOtherWork.findUnique({ where: { weekStart_authorId: { weekStart, authorId: p.pmId } } }),
+      tx.weeklyOtherWork.findUnique({ where: { weekStart_authorId: { weekStart: prevWeekStart, authorId: p.pmId } } }),
     ]);
     const written = new Set(grouped.map((r) => `${r.clientId}|${ymdOf(r.weekStart)}`));
     const shownIn = (c: { id: string; projects: ContractPeriod[] }, week: string) =>
@@ -349,6 +351,7 @@ export function loadWeeklyBatch(
         };
       }),
       other: other ? toOtherView(other) : null,
+      prevOtherNextWeek: prevOther?.nextWeek ?? "",
       weekStatus: weekStatusOf(grouped),
       weekTotal: Object.fromEntries(p.weeks.map((w) => [w, clients.filter((c) => shownIn(c, w)).length])),
     };

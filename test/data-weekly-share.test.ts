@@ -425,6 +425,14 @@ describe("loadWeeklyBatch — 주간 공유 화면용 조회", () => {
     expect(data.weekStatus).toEqual({ [WEEK]: 1, "2026-10-25": 1 }); // 10/25의 C1은 둘이 썼어도 1곳
   });
 
+  it("지난주 기타 업무의 '다음주'도 돌려준다(전부 가져오기용)", async () => {
+    const other = { tags: ["TF"], thisWeek: "TF", nextWeek: "TF 후속", note: "" };
+    await submitWeekly(ctxA, { weekStart: "2026-10-25", entries: [], other });
+    await submitWeekly(ctxB, { weekStart: "2026-10-25", entries: [], other: { ...other, nextWeek: "B의 계획" } });
+    const data = await loadWeeklyBatch(ctxA, params(pmA));
+    expect(data).toMatchObject({ other: null, prevOtherNextWeek: "TF 후속" });
+  });
+
   it("기타 업무를 함께 돌려준다", async () => {
     await submitWeekly(ctxA, { weekStart: WEEK, entries: [], other: { tags: ["TF"], thisWeek: "TF 회의", nextWeek: "", note: "" } });
     const data = await loadWeeklyBatch(ctxA, params(pmA));
