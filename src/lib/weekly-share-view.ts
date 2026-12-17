@@ -27,3 +27,11 @@ export function describeShareStamp(v: Stamp): string {
   if (editor === creator) return `${creator} · ${created} · 수정됨 ${edited}`;
   return `작성 ${creator} ${created} · 수정 ${editor} ${edited}`;
 }
+
+/** 지난주 계획을 이번주 칸에 넣는다. 쓴 내용은 두고 아래에 붙이며, 이미 들어 있으면 그대로 둔다. */
+export function appendPlan(current: string, plan: string): string {
+  const cur = current.trim();
+  const add = plan.trim();
+  if (!add || cur.includes(add)) return current;
+  return cur ? `${cur}\n${add}` : add;
+}

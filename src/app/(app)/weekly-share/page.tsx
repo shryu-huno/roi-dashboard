@@ -85,6 +85,7 @@ export default async function WeeklySharePage({ searchParams }: { searchParams: 
         month={ym.month}
         clients={data.clients}
         other={data.other}
+        prevOtherNextWeek={data.prevOtherNextWeek}
         fixedNotes={fixed.notes}
         noteWritableIds={fixed.writableIds}
       />

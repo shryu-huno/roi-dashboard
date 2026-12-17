@@ -8,7 +8,7 @@ import { submitWeeklyAction } from "./actions";
 import { FixedNoteBox } from "./FixedNoteBox";
 import { Toast } from "@/components/Toast";
 import type { FixedNoteView } from "@/lib/data/fixed-note";
-import { describeShareStamp, WEEKLY_TAGS } from "@/lib/weekly-share-view";
+import { appendPlan, describeShareStamp, WEEKLY_TAGS } from "@/lib/weekly-share-view";
 import { formatKstDateTime } from "@/lib/week";
 import type { OtherWorkView, WeeklyBatchClient, WeeklyShareView, WeeklySubmitResult } from "@/lib/data/weekly-share";
 
@@ -23,6 +23,7 @@ type Card = {
 type OtherDraft = { tags: string[]; thisWeek: string; nextWeek: string; note: string };
 type Banner = { kind: "ok" | "warn" | "error"; text: string; n?: number }; // n: 알림을 다시 띄우기 위한 번호
 
+const stamp = () => Date.now();
 const fromView = (v: WeeklyShareView): Draft => ({ thisWeek: v.thisWeek, nextWeek: v.nextWeek, note: v.note, noSpecial: v.noSpecial });
 const hasContent = (d: Draft) => d.noSpecial || !!(d.thisWeek.trim() || d.nextWeek.trim() || d.note.trim());
 
@@ -46,7 +47,7 @@ const inputCls =
 const ghostBtn = "rounded px-2 py-1 text-sm font-medium text-[var(--color-primary)] hover:bg-[var(--color-hover)] disabled:opacity-50";
 
 export function WeeklyBatch({
-  filter, weekStart, year, month, clients, other, fixedNotes, noteWritableIds,
+  filter, weekStart, year, month, clients, other, prevOtherNextWeek, fixedNotes, noteWritableIds,
 }: {
   filter: Omit<ComponentProps<typeof WeeklyFilter>, "action">;
   weekStart: string;
@@ -54,18 +55,21 @@ export function WeeklyBatch({
   month: number;
   clients: WeeklyBatchClient[];
   other: OtherWorkView | null;
+  prevOtherNextWeek: string;
   fixedNotes: Record<string, FixedNoteView>;
   noteWritableIds: string[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [cards, setCards] = useState<Record<string, Card>>(() => Object.fromEntries(clients.map((c) => [c.id, initCard(c)])));
+  const [edited, setCards] = useState<Record<string, Card>>({});
+  // 화면을 열어 둔 사이에 배정된 고객사도 카드가 있어야 한다(새로 받은 목록 기준 + 고치던 내용).
+  const cards: Record<string, Card> = { ...Object.fromEntries(clients.map((c) => [c.id, initCard(c)])), ...edited };
   const [otherDraft, setOtherDraft] = useState<OtherDraft>(() => initOther(other));
   const [otherView, setOtherView] = useState<OtherWorkView | null>(other);
   const [otherMessage, setOtherMessage] = useState<string | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
 
-  const patchCard = (id: string, fn: (c: Card) => Card) => setCards((prev) => ({ ...prev, [id]: fn(prev[id]) }));
+  const patchCard = (id: string, fn: (c: Card) => Card) => setCards((prev) => ({ ...prev, [id]: fn(prev[id] ?? cards[id]) }));
   const setDraft = (id: string, patch: Partial<Draft>) => patchCard(id, (c) => ({ ...c, draft: { ...c.draft, ...patch } }));
 
   function pullPrevious(c: WeeklyBatchClient) {
@@ -75,15 +79,22 @@ export function WeeklyBatch({
     });
   }
 
-  // 이번주 칸이 비어 있고 "특이사항 없음"이 아닌 카드에만, 지난주 "다음주" 내용을 넣는다.
+  // "특이사항 없음"이 아닌 카드와 기타 업무의 이번주 칸에 지난주 "다음주" 내용을 넣는다(쓴 내용 아래에 붙인다).
   function pullAllPrevious() {
-    const fillable = clients.filter((c) => c.prevNextWeek && !cards[c.id].draft.thisWeek.trim() && !cards[c.id].draft.noSpecial);
-    setCards((prev) => {
-      const next = { ...prev };
-      for (const c of fillable) next[c.id] = { ...prev[c.id], draft: { ...prev[c.id].draft, thisWeek: c.prevNextWeek } };
-      return next;
-    });
-    setBanner(fillable.length ? null : { kind: "ok", text: "채울 수 있는 빈 칸이 없어요.", n: Date.now() });
+    let filled = 0;
+    for (const c of clients) {
+      const card = cards[c.id];
+      const thisWeek = appendPlan(card.draft.thisWeek, c.prevNextWeek);
+      if (card.draft.noSpecial || thisWeek === card.draft.thisWeek) continue;
+      filled++;
+      setDraft(c.id, { thisWeek });
+    }
+    const other = appendPlan(otherDraft.thisWeek, prevOtherNextWeek);
+    if (other !== otherDraft.thisWeek) {
+      filled++;
+      setOtherDraft((d) => ({ ...d, thisWeek: other }));
+    }
+    setBanner(filled ? null : { kind: "ok", text: "가져올 계획이 없어요.", n: stamp() });
   }
 
   function submit() {
@@ -108,7 +119,7 @@ export function WeeklyBatch({
     setCards((prev) => {
       const next = { ...prev };
       for (const c of clients) {
-        const card: Card = { ...prev[c.id] };
+        const card: Card = { ...(prev[c.id] ?? cards[c.id]) };
         const cur = r.current[c.id] ?? null;
         const conflict = r.conflicts.find((x) => x.clientId === c.id);
         const rejected = r.rejected.find((x) => x.clientId === c.id);
@@ -148,7 +159,7 @@ export function WeeklyBatch({
     if (r.other === "saved") parts.push("기타 업무 저장");
     if (r.conflicts.length) parts.push(`${r.conflicts.length}곳은 다른 화면에서 먼저 수정해서 저장하지 않았어요`);
     if (r.rejected.length) parts.push(`${r.rejected.length}곳은 저장할 수 없어요`);
-    setBanner({ kind: r.ok ? "ok" : "warn", text: parts.join(" · "), n: Date.now() });
+    setBanner({ kind: r.ok ? "ok" : "warn", text: parts.join(" · "), n: stamp() });
   }
 
   const written = clients.filter((c) => hasContent(cards[c.id].draft)).length;
@@ -159,7 +170,7 @@ export function WeeklyBatch({
     <WeeklyFilter
       {...filter}
       action={
-        clients.some((c) => c.prevNextWeek) && (
+        (clients.some((c) => c.prevNextWeek) || !!prevOtherNextWeek) && (
           <button type="button" onClick={pullAllPrevious} className="h-10 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm font-medium">
             지난주 계획 전부 가져오기
           </button>
