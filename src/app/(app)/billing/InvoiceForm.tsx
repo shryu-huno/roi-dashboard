@@ -29,7 +29,7 @@ export function InvoiceForm({ clients, projects }: { clients: { id: string; name
     e.preventDefault();
     if (!clientId) return setError("고객사를 선택해 주세요.");
     if (digitsOnly(amount) === "") return setError("청구금액을 입력해 주세요.");
-    if (!issueDate) return setError("계산서 발행일자를 입력해 주세요.");
+    if (!issueDate) return setError("발행일자를 입력해 주세요.");
 
     const fd = new FormData();
     fd.set("clientId", clientId);
@@ -68,7 +68,7 @@ export function InvoiceForm({ clients, projects }: { clients: { id: string; name
       </label>
       <label className={FIELD}>
         프로젝트
-        <ProjectSelect options={clientId ? projects[clientId] ?? [] : []} value={projectId} onChange={setProjectId} disabled={!clientId} className="mt-1.5 w-80" />
+        <ProjectSelect options={clientId ? projects[clientId] ?? [] : []} value={projectId} onChange={setProjectId} disabled={!clientId} className="mt-1.5 w-56" />
       </label>
       <label className={FIELD}>
         청구금액(VAT 포함)
@@ -81,7 +81,7 @@ export function InvoiceForm({ clients, projects }: { clients: { id: string; name
         />
       </label>
       <label className={FIELD}>
-        계산서 발행일자
+        발행일자
         <input type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} className={`${inputCls} w-44`} />
       </label>
       <label className={FIELD}>

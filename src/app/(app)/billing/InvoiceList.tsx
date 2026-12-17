@@ -147,12 +147,12 @@ export function InvoiceList({
               ...(projects[filters.clientId] ?? []).map((p) => ({ value: p.id, label: p.label })),
               ...(filters.clientId ? [{ value: NO_PROJECT, label: "미지정" }] : []),
             ]}
-            className="mt-1.5 w-80"
+            className="mt-1.5 w-56"
             buttonClassName="h-[38px] rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[var(--color-fg)] disabled:opacity-50"
           />
         </label>
         <div className={FIELD}>
-          발행 기간
+          발행기간
           {/* 두 날짜는 같은 폭. 위 등록칸의 청구금액·발행일자(w-44)와 폭·위치를 맞춘다 */}
           <div className="mt-1.5 flex items-center">
             <input type="date" aria-label="시작일" value={filters.from} onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value }))} className={`${selectCls} w-44`} />
@@ -189,20 +189,20 @@ export function InvoiceList({
         <p className="p-8 text-center text-[var(--color-muted)]">조건에 맞는 청구가 없어요.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1300px] table-fixed text-sm tabular-nums">
+          <table className="w-full min-w-[1440px] table-fixed text-sm tabular-nums">
             <colgroup>
-              {[14, 18, 6, 7, 10, 10, 11, 10, 14].map((w, i) => (
+              {[18, 10, 5, 10, 11, 10, 10, 17, 9].map((w, i) => (
                 <col key={i} style={{ width: `${w}%` }} />
               ))}
             </colgroup>
             <thead>
-              <tr className="border-b border-[var(--color-border)]">
-                {sortTh("clientName", "고객사명")}
+              <tr className="border-b border-[var(--color-border)] [&>th]:whitespace-nowrap [&>th]:px-1">
+                {sortTh("clientName", "고객사")}
                 <th className={TH}>프로젝트</th>
                 {sortTh("businessType", "사업자")}
                 {sortTh("pmLabel", "담당 PM")}
                 {sortTh("amount", "청구금액(VAT 포함)")}
-                {sortTh("issueDate", "계산서 발행일자")}
+                {sortTh("issueDate", "발행일자")}
                 {sortTh("paidDate", "입금일자")}
                 <th className={TH}>비고</th>
                 <th className={TH}>관리</th>
