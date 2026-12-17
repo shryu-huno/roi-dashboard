@@ -12,17 +12,20 @@ import { FIELD } from "../weekly-share/filter-style";
 type SortKey = "clientName" | "businessType" | "pmLabel" | "amount" | "issueDate" | "paidDate";
 type Sort = { key: SortKey; dir: "asc" | "desc" };
 type StatusFilter = "all" | "unpaid" | "paid";
-type Filters = { clientId: string; from: string; to: string; status: StatusFilter };
+// projectId: "" 전체, NO_PROJECT 미지정, 그 외 프로젝트 id
+type Filters = { clientId: string; projectId: string; from: string; to: string; status: StatusFilter };
+const NO_PROJECT = "none";
 
 const PAGE_SIZE = 50;
 
 // 발행일자를 YYYY-MM-DD 문자열로. type="date" 입력값과 직접 비교하기 위함(표에 보이는 날짜와 같은 값).
 const ymd = (date: Date | string) => new Date(date).toISOString().slice(0, 10);
 
-// 정렬 전에 적용하는 조회 필터. 고객사·발행일자 기간·입금상태.
+// 정렬 전에 적용하는 조회 필터. 고객사·프로젝트·발행일자 기간·입금상태.
 function filterRows(rows: InvoiceRowData[], f: Filters): InvoiceRowData[] {
   return rows.filter((r) => {
     if (f.clientId && r.clientId !== f.clientId) return false;
+    if (f.projectId && (r.projectId ?? NO_PROJECT) !== f.projectId) return false;
     if (f.from || f.to) {
       const d = ymd(r.issueDate);
       if (f.from && d < f.from) return false;
@@ -60,7 +63,7 @@ function sortRows(rows: InvoiceRowData[], sort: Sort | null): InvoiceRowData[] {
 }
 
 // 청구 리스트. 접근 가능한 청구를 표시(범위 제한은 RLS가 처리).
-// 상단 필터 바(고객사·발행일자 기간·입금상태)로 조회 범위를 좁힐 수 있고,
+// 상단 필터 바(고객사·프로젝트·발행일자 기간·입금상태)로 조회 범위를 좁힐 수 있고,
 // 고객사~입금일자 모든 열을 오름/내림차순 정렬할 수 있다.
 export function InvoiceList({
   rows,
@@ -76,7 +79,7 @@ export function InvoiceList({
   // 행에서 저장·삭제에 성공하면 알림. 행이 필터에서 빠져도 보이도록 목록이 들고 있는다.
   const [toast, setToast] = useState({ text: "", n: 0 });
   const notify = (text: string) => setToast((t) => ({ text, n: t.n + 1 }));
-  const [filters, setFilters] = useState<Filters>({ clientId: "", from: "", to: "", status: "all" });
+  const [filters, setFilters] = useState<Filters>({ clientId: "", projectId: "", from: "", to: "", status: "all" });
 
   const visible = useMemo(() => sortRows(filterRows(rows, filters), sort), [rows, filters, sort]);
   // 처음엔 PAGE_SIZE건만 그리고 "더보기"로 늘린다. 필터·정렬이 바뀌면 다시 처음 건수로.
@@ -127,9 +130,24 @@ export function InvoiceList({
               dropdownStyle
               clients={clients}
               selectedId={filters.clientId || null}
-              onSelect={(c) => setFilters((f) => ({ ...f, clientId: c?.id ?? "" }))}
+              onSelect={(c) => setFilters((f) => ({ ...f, clientId: c?.id ?? "", projectId: "" }))}
             />
           </div>
+        </label>
+        <label className={FIELD}>
+          프로젝트
+          <select
+            value={filters.projectId}
+            disabled={!filters.clientId}
+            onChange={(e) => setFilters((f) => ({ ...f, projectId: e.target.value }))}
+            className={`${selectCls} mt-1.5 w-56`}
+          >
+            <option value="">전체</option>
+            {(projects[filters.clientId] ?? []).map((p) => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+            {filters.clientId && <option value={NO_PROJECT}>미지정</option>}
+          </select>
         </label>
         <div className={FIELD}>
           발행 기간
