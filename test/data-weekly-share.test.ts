@@ -433,6 +433,20 @@ describe("loadWeeklyBatch — 주간 공유 화면용 조회", () => {
     expect(data).toMatchObject({ other: null, prevOtherNextWeek: "TF 후속" });
   });
 
+  it("그 주에 프로젝트가 2개 이상 겹치면 이름을 돌려주고, 하나뿐이면 비운다", async () => {
+    const d = (s: string) => new Date(`${s}T00:00:00Z`);
+    const names = async () => (await loadWeeklyBatch(ctxA, params(pmA))).clients.map((c) => c.projectNames);
+    const clientId = (await loadWeeklyBatch(ctxA, params(pmA))).clients[0].id;
+    await withRLS(ROOT, async (tx) => {
+      await tx.project.deleteMany({ where: { clientId } });
+      await tx.project.create({ data: { clientId, name: "EAP", contractStart: d("2026-01-01"), contractEnd: d("2026-12-31") } });
+      await tx.project.create({ data: { clientId, name: "끝난 것", contractStart: d("2025-01-01"), contractEnd: d("2025-12-31") } });
+    });
+    expect((await names())[0]).toEqual([]);
+    await withRLS(ROOT, (tx) => tx.project.create({ data: { clientId, name: "교육", contractStart: d("2026-10-01"), contractEnd: d("2027-09-30") } }));
+    expect((await names())[0]).toEqual(["EAP", "교육"]);
+  });
+
   it("기타 업무를 함께 돌려준다", async () => {
     await submitWeekly(ctxA, { weekStart: WEEK, entries: [], other: { tags: ["TF"], thisWeek: "TF 회의", nextWeek: "", note: "" } });
     const data = await loadWeeklyBatch(ctxA, params(pmA));

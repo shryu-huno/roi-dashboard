@@ -244,6 +244,21 @@ export function WeeklyBatch({
                         className={`${inputCls} min-h-[104px] resize-y font-normal`}
                       />
                     </label>
+                    {field === "thisWeek" && c.projectNames.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--color-muted)]">
+                        {c.projectNames.map((name) => (
+                          <button
+                            key={name}
+                            type="button"
+                            disabled={off}
+                            onClick={() => setDraft(c.id, { thisWeek: appendPlan(card.draft.thisWeek, `[${name}]`) })}
+                            className="rounded-md border border-[var(--color-border)] px-2 py-1 font-medium text-[var(--color-fg)] disabled:opacity-40"
+                          >
+                            + {name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     {field === "thisWeek" && (
                       <label className="inline-flex select-none items-center gap-2 text-sm text-[var(--color-muted)]">
                         <input

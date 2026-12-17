@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { withRLS, type RlsContext } from "@/lib/rls";
 import { canWriteWeeklyShare } from "@/lib/auth/rbac";
 import { inContract, type ContractPeriod } from "@/lib/clients/contract-period";
+import { projectNames } from "@/lib/project-pick";
 import type { HistoryOther, HistoryShare } from "@/lib/weekly-history";
 
 // ---- 입력/결과 타입 ---------------------------------------------------------------
@@ -79,7 +80,11 @@ const ymdOf = (d: Date) => d.toISOString().slice(0, 10);
 
 const nameSelect = { select: { name: true, email: true } } as const;
 // 계약기간 판단에 쓰는 프로젝트(보관된 것은 제외).
-const periodSelect = { where: { deletedAt: null }, select: { contractStart: true, contractEnd: true } } as const;
+const periodSelect = {
+  where: { deletedAt: null },
+  orderBy: { contractStart: "asc" },
+  select: { name: true, contractStart: true, contractEnd: true },
+} as const;
 type ShareRow = Prisma.WeeklyShareGetPayload<{ include: { createdBy: typeof nameSelect; updatedBy: typeof nameSelect } }>;
 const shareInclude = { createdBy: nameSelect, updatedBy: nameSelect } as const;
 const displayName = (u: { name: string | null; email: string } | null) => (u ? u.name ?? u.email : null);
@@ -287,6 +292,7 @@ export type WeeklyBatchClient = {
   share: WeeklyShareView | null; // 내 이번 주 기록(없으면 미작성)
   prevNextWeek: string; // 내 지난주 기록의 "다음주" 내용 — "지난주 계획 가져오기"용
   coShares: WeeklyShareView[]; // 공동 담당자들이 쓴 이번 주 기록(읽기 전용, 작성자 이름순)
+  projectNames: string[]; // 그 주에 계약기간이 겹치는 프로젝트가 2개 이상일 때만 이름(아니면 비움)
 };
 
 export type WeeklyBatchData = {
@@ -335,6 +341,7 @@ export function loadWeeklyBatch(
     return {
       clients: clients.filter((c) => shownIn(c, p.weekStart)).map((c) => {
         const ofClient = shares.filter((r) => r.clientId === c.id);
+        const overlapping = c.projects.filter((pr) => inContract([pr], p.weekStart));
         const mine = ofClient.filter((r) => r.createdById === p.pmId);
         const cur = mine.find((r) => ymdOf(r.weekStart) === p.weekStart);
         const prev = mine.find((r) => ymdOf(r.weekStart) === p.prevWeekStart);
@@ -348,6 +355,7 @@ export function loadWeeklyBatch(
           share: cur ? toShareView(cur) : null,
           prevNextWeek: prev?.nextWeek ?? "",
           coShares: co,
+          projectNames: overlapping.length > 1 ? projectNames(overlapping) : [],
         };
       }),
       other: other ? toOtherView(other) : null,

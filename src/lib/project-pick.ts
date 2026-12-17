@@ -11,7 +11,8 @@ export type ProjectOption = { id: string; label: string };
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const short = (d: Date | null) => (d ? ymd(d).slice(2).replaceAll("-", ".") : "");
-const period = (p: PickableProject) =>
+type Period = Pick<PickableProject, "name" | "contractStart" | "contractEnd">;
+const period = (p: Period) =>
   p.contractStart || p.contractEnd ? `${short(p.contractStart)}~${short(p.contractEnd)}` : "";
 
 /** 첫 번째가 기본 선택: 이미 시작한 것 중 시작일이 가장 늦은 것. 시작 전인 것은 뒤에 가까운 순. */
@@ -29,6 +30,6 @@ export function projectOptions(projects: PickableProject[], today: string): Proj
     .map((p) => ({ id: p.id, label: period(p) ? `${p.name} (${period(p)})` : p.name }));
 }
 
-export function projectNames(projects: PickableProject[]): string[] {
+export function projectNames(projects: Period[]): string[] {
   return projects.map((p) => (projects.filter((o) => o.name === p.name).length > 1 ? `${p.name} ${period(p)}`.trim() : p.name));
 }
