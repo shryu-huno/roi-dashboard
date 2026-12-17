@@ -15,7 +15,7 @@ export type WeeklyEntryInput = {
   thisWeek: string;
   nextWeek: string;
   note: string;
-  noSpecial: boolean; // "이번 주 특이사항 없음" — 내용 없이 작성 완료
+  noSpecial: boolean; // "특이사항 없음" — 내용 없이 작성 완료
   // 화면이 내 기록을 불러왔을 때의 version. 기록이 없었으면 null. 그 사이 같은 사람이 다른 화면에서 저장했으면 충돌로 처리한다.
   version: number | null;
 };
@@ -301,7 +301,7 @@ export type WeeklyBatchClient = {
   id: string;
   name: string;
   share: WeeklyShareView | null; // 내 이번 주 기록(없으면 미작성)
-  prevNextWeek: string; // 내 지난주 기록의 "다음주" 내용 — "지난주 계획 가져오기"용
+  prevNextWeek: string; // 내 지난주 기록의 "다음주" 내용 — "지난주 계획 불러오기"용
   coShares: WeeklyShareView[]; // 공동 담당자들이 쓴 이번 주 기록(읽기 전용, 작성자 이름순)
   projectId: string; // 칸의 프로젝트. 빈 값 = 나누지 않은 칸
   projectName: string; // 겹쳐서 나뉜 칸에만

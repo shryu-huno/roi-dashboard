@@ -94,7 +94,7 @@ export function WeeklyBatch({
       filled++;
       setOtherDraft((d) => ({ ...d, thisWeek: other }));
     }
-    setBanner(filled ? null : { kind: "ok", text: "가져올 계획이 없어요.", n: stamp() });
+    setBanner(filled ? null : { kind: "ok", text: "불러올 계획이 없어요.", n: stamp() });
   }
 
   function submit() {
@@ -176,7 +176,7 @@ export function WeeklyBatch({
       action={
         (clients.some((c) => c.prevNextWeek) || !!prevOtherNextWeek) && (
           <button type="button" onClick={pullAllPrevious} className="h-10 rounded-lg bg-[var(--color-primary)] px-4 text-sm font-semibold text-white">
-            지난주 계획 전부 가져오기
+            지난주 계획 전부 불러오기
           </button>
         )
       }
@@ -252,14 +252,21 @@ export function WeeklyBatch({
                       />
                     </label>
                     {field === "thisWeek" && (
-                      <label className="inline-flex select-none items-center gap-2 text-sm text-[var(--color-muted)]">
-                        <input
-                          type="checkbox"
-                          checked={card.draft.noSpecial}
-                          onChange={(e) => setDraft(key, { noSpecial: e.target.checked })}
-                        />
-                        이번 주 특이사항 없음
-                      </label>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        {c.prevNextWeek && (
+                          <button type="button" className={`-ml-2 ${ghostBtn}`} onClick={() => pullPrevious(c)}>
+                            지난주 계획 불러오기
+                          </button>
+                        )}
+                        <label className="inline-flex select-none items-center gap-2 text-sm text-[var(--color-muted)]">
+                          <input
+                            type="checkbox"
+                            checked={card.draft.noSpecial}
+                            onChange={(e) => setDraft(key, { noSpecial: e.target.checked })}
+                          />
+                          특이사항 없음
+                        </label>
+                      </div>
                     )}
                   </div>
                 ))}
@@ -273,7 +280,7 @@ export function WeeklyBatch({
                       <div key={`${s.createdByName}|${s.createdAt}`}>
                         <p className="mb-1 text-xs text-[var(--color-muted)]">{describeShareStamp(s)}</p>
                         {s.noSpecial ? (
-                          <p className="text-[var(--color-muted)]">이번 주 특이사항 없음</p>
+                          <p className="text-[var(--color-muted)]">특이사항 없음</p>
                         ) : (
                           <div className="grid gap-2 md:grid-cols-[1fr_1fr_0.8fr]">
                             {(
@@ -303,7 +310,7 @@ export function WeeklyBatch({
                   </p>
                   <div className="mt-2 grid gap-2 rounded bg-white p-2 text-[var(--color-fg)] md:grid-cols-3">
                     {card.conflict.current.noSpecial ? (
-                      <p className="text-[var(--color-muted)]">이번 주 특이사항 없음</p>
+                      <p className="text-[var(--color-muted)]">특이사항 없음</p>
                     ) : (
                       (
                         [
@@ -340,13 +347,6 @@ export function WeeklyBatch({
               )}
               {card.message && <p className="text-sm text-[var(--color-danger)]">{card.message}</p>}
 
-              {c.prevNextWeek && (
-                <div className="flex flex-wrap items-center gap-1">
-                  <button type="button" className={ghostBtn} onClick={() => pullPrevious(c)}>
-                    지난주 계획 가져오기
-                  </button>
-                </div>
-              )}
             </div>
           </section>
         );
