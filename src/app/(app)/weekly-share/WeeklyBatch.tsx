@@ -47,12 +47,10 @@ const inputCls =
 const ghostBtn = "rounded px-2 py-1 text-sm font-medium text-[var(--color-primary)] hover:bg-[var(--color-hover)] disabled:opacity-50";
 
 export function WeeklyBatch({
-  filter, weekStart, year, month, clients, other, prevOtherNextWeek, fixedNotes, noteWritableIds,
+  filter, weekStart, clients, other, prevOtherNextWeek, fixedNotes, noteWritableIds,
 }: {
   filter: Omit<ComponentProps<typeof WeeklyFilter>, "action">;
   weekStart: string;
-  year: number;
-  month: number;
   clients: WeeklyBatchClient[];
   other: OtherWorkView | null;
   prevOtherNextWeek: string;
@@ -206,8 +204,8 @@ export function WeeklyBatch({
             <div className="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] px-5 py-3">
               <h3 className="text-base font-semibold">
                 <Link
-                    href={`/performance?clientId=${c.id}&year=${year}&month=${month}`}
-                    title="실적 입력에서 보기"
+                    href={`/weekly-share?tab=history&mode=all&client=${c.id}`}
+                    title="히스토리에서 보기"
                     className="hover:text-[var(--color-primary)] hover:underline"
                   >
                     {c.name} <span className="text-[var(--color-muted)]">›</span>
