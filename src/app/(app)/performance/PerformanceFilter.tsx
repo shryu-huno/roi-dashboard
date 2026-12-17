@@ -12,21 +12,26 @@ const stepBtn =
 // 실적 입력 필터: [고객사] [연도 ‹ ›] [월 ‹ ›]. 고르거나 바꾸면 [조회] 없이 바로 이동한다.
 // 연도: ‹ ›(±1년)·직접 입력. 월: ‹ ›·직접 입력. 월 ‹ ›는 12월↔1월에서 연도도 함께 넘어간다.
 export function PerformanceFilter({
-  clients, clientId, year, month,
+  clients, clientId, projects, projectId, year, month,
 }: {
   clients: { id: string; name: string }[];
   clientId?: string;
+  projects: { id: string; label: string }[];
+  projectId?: string;
   year: number;
   month: number;
 }) {
   const router = useRouter();
   const current: Ym = { year, month };
 
-  function go(next: { clientId?: string; ym?: Ym }) {
+  function go(next: { clientId?: string; projectId?: string; ym?: Ym }) {
     const id = next.clientId ?? clientId;
     const ym = next.ym ?? current;
     const params = new URLSearchParams();
     if (id) params.set("clientId", id);
+    // 고객사를 바꾸면 프로젝트는 다시 기본(최근) 것부터.
+    const project = next.clientId ? undefined : next.projectId ?? projectId;
+    if (project) params.set("projectId", project);
     params.set("year", String(ym.year));
     params.set("month", String(ym.month));
     router.push(`/performance?${params.toString()}`);
@@ -42,6 +47,23 @@ export function PerformanceFilter({
         고객사
         <ClientCombobox dropdownStyle clients={clients} defaultClientId={clientId} className="mt-0.5 w-80" onSelect={(id) => go({ clientId: id })} />
       </label>
+
+      {clientId && (
+        <label className={FIELD}>
+          프로젝트
+          <select
+            value={projectId ?? ""}
+            disabled={projects.length === 0}
+            onChange={(e) => go({ projectId: e.target.value })}
+            className="mt-0.5 h-[38px] w-72 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-fg)]"
+          >
+            {projects.length === 0 && <option value="">없음</option>}
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <div className={FIELD}>
         연도

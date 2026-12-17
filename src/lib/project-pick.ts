@@ -1,0 +1,34 @@
+// 한 고객사에 프로젝트가 여럿일 때 고르는 순서와 이름. 화면(실적 · 청구 · 주간 공유)이 같은 규칙을 쓴다.
+export type PickableProject = {
+  id: string;
+  name: string;
+  contractStart: Date | null;
+  contractEnd: Date | null;
+  createdAt: Date;
+};
+
+export type ProjectOption = { id: string; label: string };
+
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+const short = (d: Date | null) => (d ? ymd(d).slice(2).replaceAll("-", ".") : "");
+const period = (p: PickableProject) =>
+  p.contractStart || p.contractEnd ? `${short(p.contractStart)}~${short(p.contractEnd)}` : "";
+
+/** 첫 번째가 기본 선택: 이미 시작한 것 중 시작일이 가장 늦은 것. 시작 전인 것은 뒤에 가까운 순. */
+export function projectOptions(projects: PickableProject[], today: string): ProjectOption[] {
+  const start = (p: PickableProject) => (p.contractStart ? ymd(p.contractStart) : "");
+  const upcoming = (p: PickableProject) => start(p) > today;
+  return [...projects]
+    .sort((a, b) =>
+      upcoming(a) !== upcoming(b)
+        ? Number(upcoming(a)) - Number(upcoming(b))
+        : upcoming(a)
+          ? start(a).localeCompare(start(b))
+          : start(b).localeCompare(start(a)) || b.createdAt.getTime() - a.createdAt.getTime(),
+    )
+    .map((p) => ({ id: p.id, label: period(p) ? `${p.name} (${period(p)})` : p.name }));
+}
+
+export function projectNames(projects: PickableProject[]): string[] {
+  return projects.map((p) => (projects.filter((o) => o.name === p.name).length > 1 ? `${p.name} ${period(p)}`.trim() : p.name));
+}
