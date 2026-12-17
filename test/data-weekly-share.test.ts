@@ -160,7 +160,7 @@ describe("submitWeekly — 공동 담당 PM은 각자 자기 기록을 남긴다
 
   it("이미 제출한 카드를 전부 비워 제출하면 막고 기록은 유지한다", async () => {
     const res = await submitWeekly(ctxA, { weekStart: WEEK, entries: [entry(c1, { thisWeek: "", nextWeek: "", version: 1 })], other: null });
-    expect(res.rejected).toEqual([{ clientId: c1, reason: "EMPTY_EXISTING" }]);
+    expect(res.rejected).toEqual([{ clientId: c1, projectId: "", reason: "EMPTY_EXISTING" }]);
     expect((await rowOf(c1))!.thisWeek).toBe("이번주 내용");
   });
 
@@ -173,14 +173,14 @@ describe("submitWeekly — 공동 담당 PM은 각자 자기 기록을 남긴다
 describe("submitWeekly — 쓰기 권한", () => {
   it("담당이 아닌 PM은 저장할 수 없다", async () => {
     const res = await submitWeekly(ctxC, { weekStart: WEEK, entries: [entry(c1)], other: null });
-    expect(res.rejected).toEqual([{ clientId: c1, reason: "NOT_ASSIGNED" }]);
+    expect(res.rejected).toEqual([{ clientId: c1, projectId: "", reason: "NOT_ASSIGNED" }]);
     expect(await rowOf(c1)).toBeNull();
   });
 
   it("담당이 아닌 관리자(최고관리자·팀 관리자)는 그 고객사에 저장할 수 없다", async () => {
     for (const ctx of [ctxSuper, ctxAdminT1]) {
       const res = await submitWeekly(ctx, { weekStart: WEEK, entries: [entry(c1)], other: null });
-      expect(res.rejected).toEqual([{ clientId: c1, reason: "NOT_ASSIGNED" }]);
+      expect(res.rejected).toEqual([{ clientId: c1, projectId: "", reason: "NOT_ASSIGNED" }]);
     }
     expect(await rowOf(c1)).toBeNull();
   });
@@ -582,5 +582,63 @@ describe("계약기간에 따른 고객사 노출", () => {
     const data = await loadWeeklyHistory(ctxA, { pmIds: [pmA], weeks });
     const rows = buildHistoryRows({ ...data, weeks, clientFilter: ended, query: "" });
     expect(rows.map((r) => r.weekStart)).toEqual([MAY]);
+  });
+});
+
+describe("프로젝트가 겹치는 주: 프로젝트마다 한 칸", () => {
+  const d = (s: string) => new Date(`${s}T00:00:00Z`);
+  const W1 = "2026-10-25", W2 = "2026-11-01";
+  const load = async (weekStart: string, prevWeekStart = "2026-10-18") =>
+    (await loadWeeklyBatch(ctxA, { pmId: pmA, weekStart, prevWeekStart, weeks: [weekStart] })).clients.filter((c) => c.id === cid);
+  const save = (weekStart: string, projectId: string, thisWeek: string, over = {}) =>
+    submitWeekly(ctxA, { weekStart, other: null, entries: [{ clientId: cid, projectId, thisWeek, nextWeek: `${thisWeek} 다음`, note: "", noSpecial: false, version: null, ...over }] });
+  let cid: string, p1: string, p2: string;
+
+  beforeEach(async () => {
+    cid = (await loadWeeklyBatch(ctxA, { pmId: pmA, weekStart: W1, prevWeekStart: "2026-10-18", weeks: [W1] })).clients[0].id;
+    await withRLS(ROOT, async (tx) => {
+      await tx.project.deleteMany({ where: { clientId: cid } });
+      p1 = (await tx.project.create({ data: { clientId: cid, name: "EAP", contractStart: d("2026-01-01"), contractEnd: d("2026-12-31") } })).id;
+      p2 = (await tx.project.create({ data: { clientId: cid, name: "교육", contractStart: d("2026-11-01"), contractEnd: d("2027-10-31") } })).id;
+    });
+  });
+
+  it("겹치지 않는 주는 한 칸, 겹치는 주는 프로젝트 이름이 붙은 두 칸", async () => {
+    expect((await load(W1)).map((c) => [c.projectId, c.projectName])).toEqual([["", ""]]);
+    expect((await load(W2)).map((c) => [c.projectId, c.projectName])).toEqual([[p1, "EAP"], [p2, "교육"]]);
+  });
+
+  it("칸마다 따로 저장되고 따로 읽힌다", async () => {
+    await save(W2, p1, "A 작업");
+    const res = await save(W2, p2, "B 작업");
+    expect(res.ok).toBe(true);
+    expect(res.current[`${cid}|${p2}`]?.thisWeek).toBe("B 작업");
+    expect((await load(W2)).map((c) => c.share?.thisWeek)).toEqual(["A 작업", "B 작업"]);
+  });
+
+  it("지난주 계획: 나뉘기 전에 쓴 것은 먼저 시작한 프로젝트 칸으로, 나뉜 뒤에는 각 칸으로", async () => {
+    await save(W1, "", "합쳐 쓴 것");
+    expect((await load(W2, W1)).map((c) => c.prevNextWeek)).toEqual(["합쳐 쓴 것 다음", ""]);
+    await save(W2, p1, "A");
+    await save(W2, p2, "B");
+    expect((await load("2026-11-08", W2)).map((c) => c.prevNextWeek)).toEqual(["A 다음", "B 다음"]);
+  });
+
+  it("겹치는 주에 이미 합쳐 써 둔 기록은 첫 칸에 보이고, 고쳐 저장하면 그 프로젝트 것이 된다(중복 없음)", async () => {
+    await save(W2, "", "미리 쓴 것");
+    const [first] = await load(W2);
+    expect(first).toMatchObject({ projectId: p1, adopt: true });
+    expect(first.share?.thisWeek).toBe("미리 쓴 것");
+    const res = await save(W2, p1, "고친 것", { adopt: true, version: first.share!.version });
+    expect(res.ok).toBe(true);
+    const rows = await withRLS(ROOT, (tx) => tx.weeklyShare.findMany({ where: { clientId: cid } }));
+    expect(rows.map((r) => [r.projectId, r.thisWeek])).toEqual([[p1, "고친 것"]]);
+  });
+
+  it("다른 고객사의 프로젝트로는 저장하지 않는다", async () => {
+    const other = await withRLS(ROOT, (tx) => tx.project.findFirstOrThrow({ where: { clientId: { not: cid } } }));
+    const res = await save(W2, other.id, "x");
+    expect(res.ok).toBe(false);
+    expect(res.saved).toEqual([]);
   });
 });

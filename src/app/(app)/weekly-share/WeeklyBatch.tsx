@@ -8,7 +8,7 @@ import { submitWeeklyAction } from "./actions";
 import { FixedNoteBox } from "./FixedNoteBox";
 import { Toast } from "@/components/Toast";
 import type { FixedNoteView } from "@/lib/data/fixed-note";
-import { appendPlan, describeShareStamp, WEEKLY_TAGS } from "@/lib/weekly-share-view";
+import { appendPlan, cardKey, describeShareStamp, WEEKLY_TAGS } from "@/lib/weekly-share-view";
 import { formatKstDateTime } from "@/lib/week";
 import type { OtherWorkView, WeeklyBatchClient, WeeklyShareView, WeeklySubmitResult } from "@/lib/data/weekly-share";
 
@@ -24,6 +24,8 @@ type OtherDraft = { tags: string[]; thisWeek: string; nextWeek: string; note: st
 type Banner = { kind: "ok" | "warn" | "error"; text: string; n?: number }; // n: 알림을 다시 띄우기 위한 번호
 
 const stamp = () => Date.now();
+// 카드 = 고객사(프로젝트가 겹치는 주에는 고객사·프로젝트)
+const keyOf = (c: WeeklyBatchClient) => cardKey(c.id, c.projectId);
 const fromView = (v: WeeklyShareView): Draft => ({ thisWeek: v.thisWeek, nextWeek: v.nextWeek, note: v.note, noSpecial: v.noSpecial });
 const hasContent = (d: Draft) => d.noSpecial || !!(d.thisWeek.trim() || d.nextWeek.trim() || d.note.trim());
 
@@ -47,12 +49,10 @@ const inputCls =
 const ghostBtn = "rounded px-2 py-1 text-sm font-medium text-[var(--color-primary)] hover:bg-[var(--color-hover)] disabled:opacity-50";
 
 export function WeeklyBatch({
-  filter, weekStart, year, month, clients, other, prevOtherNextWeek, fixedNotes, noteWritableIds,
+  filter, weekStart, clients, other, prevOtherNextWeek, fixedNotes, noteWritableIds,
 }: {
   filter: Omit<ComponentProps<typeof WeeklyFilter>, "action">;
   weekStart: string;
-  year: number;
-  month: number;
   clients: WeeklyBatchClient[];
   other: OtherWorkView | null;
   prevOtherNextWeek: string;
@@ -63,7 +63,7 @@ export function WeeklyBatch({
   const [pending, startTransition] = useTransition();
   const [edited, setCards] = useState<Record<string, Card>>({});
   // 화면을 열어 둔 사이에 배정된 고객사도 카드가 있어야 한다(새로 받은 목록 기준 + 고치던 내용).
-  const cards: Record<string, Card> = { ...Object.fromEntries(clients.map((c) => [c.id, initCard(c)])), ...edited };
+  const cards: Record<string, Card> = { ...Object.fromEntries(clients.map((c) => [keyOf(c), initCard(c)])), ...edited };
   const [otherDraft, setOtherDraft] = useState<OtherDraft>(() => initOther(other));
   const [otherView, setOtherView] = useState<OtherWorkView | null>(other);
   const [otherMessage, setOtherMessage] = useState<string | null>(null);
@@ -73,7 +73,7 @@ export function WeeklyBatch({
   const setDraft = (id: string, patch: Partial<Draft>) => patchCard(id, (c) => ({ ...c, draft: { ...c.draft, ...patch } }));
 
   function pullPrevious(c: WeeklyBatchClient) {
-    patchCard(c.id, (card) => {
+    patchCard(keyOf(c), (card) => {
       const cur = card.draft.thisWeek.trim();
       return { ...card, draft: { ...card.draft, noSpecial: false, thisWeek: cur ? `${cur}\n${c.prevNextWeek}` : c.prevNextWeek } };
     });
@@ -83,11 +83,11 @@ export function WeeklyBatch({
   function pullAllPrevious() {
     let filled = 0;
     for (const c of clients) {
-      const card = cards[c.id];
+      const card = cards[keyOf(c)];
       const thisWeek = appendPlan(card.draft.thisWeek, c.prevNextWeek);
       if (card.draft.noSpecial || thisWeek === card.draft.thisWeek) continue;
       filled++;
-      setDraft(c.id, { thisWeek });
+      setDraft(keyOf(c), { thisWeek });
     }
     const other = appendPlan(otherDraft.thisWeek, prevOtherNextWeek);
     if (other !== otherDraft.thisWeek) {
@@ -99,7 +99,9 @@ export function WeeklyBatch({
 
   function submit() {
     setBanner(null);
-    const entries = clients.map((c) => ({ clientId: c.id, ...cards[c.id].draft, version: cards[c.id].version }));
+    const entries = clients.map((c) => ({
+      clientId: c.id, projectId: c.projectId, adopt: c.adopt, ...cards[keyOf(c)].draft, version: cards[keyOf(c)].version,
+    }));
     startTransition(async () => {
       const out = await submitWeeklyAction({
         weekStart,
@@ -119,10 +121,12 @@ export function WeeklyBatch({
     setCards((prev) => {
       const next = { ...prev };
       for (const c of clients) {
-        const card: Card = { ...(prev[c.id] ?? cards[c.id]) };
-        const cur = r.current[c.id] ?? null;
-        const conflict = r.conflicts.find((x) => x.clientId === c.id);
-        const rejected = r.rejected.find((x) => x.clientId === c.id);
+        const key = keyOf(c);
+        const card: Card = { ...(prev[key] ?? cards[key]) };
+        const cur = r.current[key] ?? null;
+        const mineOf = (x: { clientId: string; projectId: string }) => x.clientId === c.id && x.projectId === c.projectId;
+        const conflict = r.conflicts.find(mineOf);
+        const rejected = r.rejected.find(mineOf);
         if (conflict && cur) {
           card.conflict = { updatedByName: conflict.updatedByName, current: cur };
           card.message = null;
@@ -140,7 +144,7 @@ export function WeeklyBatch({
             card.draft = fromView(cur);
           }
         }
-        next[c.id] = card;
+        next[key] = card;
       }
       return next;
     });
@@ -162,7 +166,7 @@ export function WeeklyBatch({
     setBanner({ kind: r.ok ? "ok" : "warn", text: parts.join(" · "), n: stamp() });
   }
 
-  const written = clients.filter((c) => hasContent(cards[c.id].draft)).length;
+  const written = clients.filter((c) => hasContent(cards[keyOf(c)].draft)).length;
   const otherHasText = !!(otherDraft.thisWeek.trim() || otherDraft.nextWeek.trim() || otherDraft.note.trim() || otherDraft.tags.length);
 
   return (
@@ -171,7 +175,7 @@ export function WeeklyBatch({
       {...filter}
       action={
         (clients.some((c) => c.prevNextWeek) || !!prevOtherNextWeek) && (
-          <button type="button" onClick={pullAllPrevious} className="h-10 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm font-medium">
+          <button type="button" onClick={pullAllPrevious} className="h-10 rounded-lg bg-[var(--color-primary)] px-4 text-sm font-semibold text-white">
             지난주 계획 전부 가져오기
           </button>
         )
@@ -198,22 +202,25 @@ export function WeeklyBatch({
         </p>
       )}
 
-      {clients.map((c) => {
-        const card = cards[c.id];
+      {clients.map((c, index) => {
+        const key = keyOf(c);
+        const card = cards[key];
         const off = card.draft.noSpecial;
         return (
-          <section key={c.id} className={`rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] ${card.draft.noSpecial ? "opacity-90" : ""}`}>
+          <section key={key} className={`rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] ${card.draft.noSpecial ? "opacity-90" : ""}`}>
             <div className="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] px-5 py-3">
               <h3 className="text-base font-semibold">
                 <Link
-                    href={`/performance?clientId=${c.id}&year=${year}&month=${month}`}
-                    title="실적 입력에서 보기"
+                    href={`/weekly-share?tab=history&mode=all&client=${c.id}`}
+                    title="히스토리에서 보기"
                     className="hover:text-[var(--color-primary)] hover:underline"
                   >
                     {c.name} <span className="text-[var(--color-muted)]">›</span>
                   </Link>
               </h3>
-              <FixedNoteBox clientId={c.id} note={fixedNotes[c.id] ?? null} canWrite={noteWritableIds.includes(c.id)} />
+              {c.projectName && <span className="rounded-md bg-[var(--color-hover)] px-2 py-0.5 text-xs font-semibold">{c.projectName}</span>}
+              {/* 고정메모는 고객사당 하나라 첫 칸에만 */}
+              {clients[index - 1]?.id !== c.id && <FixedNoteBox clientId={c.id} note={fixedNotes[c.id] ?? null} canWrite={noteWritableIds.includes(c.id)} />}
               <div className="ml-auto flex flex-wrap items-center gap-2 text-xs text-[var(--color-muted)]">
                 <span
                   className={`rounded-full px-2.5 py-0.5 font-medium ${card.share ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}
@@ -240,7 +247,7 @@ export function WeeklyBatch({
                         value={card.draft[field]}
                         disabled={off}
                         placeholder={placeholder}
-                        onChange={(e) => setDraft(c.id, { [field]: e.target.value, ...(e.target.value.trim() ? { noSpecial: false } : {}) })}
+                        onChange={(e) => setDraft(key, { [field]: e.target.value, ...(e.target.value.trim() ? { noSpecial: false } : {}) })}
                         className={`${inputCls} min-h-[104px] resize-y font-normal`}
                       />
                     </label>
@@ -249,7 +256,7 @@ export function WeeklyBatch({
                         <input
                           type="checkbox"
                           checked={card.draft.noSpecial}
-                          onChange={(e) => setDraft(c.id, { noSpecial: e.target.checked })}
+                          onChange={(e) => setDraft(key, { noSpecial: e.target.checked })}
                         />
                         이번 주 특이사항 없음
                       </label>
@@ -317,14 +324,14 @@ export function WeeklyBatch({
                     <button
                       type="button"
                       className="rounded border border-amber-500 bg-white px-3 py-1 text-xs font-medium"
-                      onClick={() => patchCard(c.id, (k) => ({ ...k, draft: fromView(k.conflict!.current), version: k.conflict!.current.version, share: k.conflict!.current, conflict: null }))}
+                      onClick={() => patchCard(key, (k) => ({ ...k, draft: fromView(k.conflict!.current), version: k.conflict!.current.version, share: k.conflict!.current, conflict: null }))}
                     >
                       저장된 내용으로 바꾸기
                     </button>
                     <button
                       type="button"
                       className="rounded border border-amber-500 bg-white px-3 py-1 text-xs font-medium"
-                      onClick={() => patchCard(c.id, (k) => ({ ...k, version: k.conflict!.current.version, share: k.conflict!.current, conflict: null }))}
+                      onClick={() => patchCard(key, (k) => ({ ...k, version: k.conflict!.current.version, share: k.conflict!.current, conflict: null }))}
                     >
                       내 내용 유지하고 다시 제출하기
                     </button>

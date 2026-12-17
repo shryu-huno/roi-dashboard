@@ -12,11 +12,15 @@ export async function createInvoiceAction(_prev: ActionState, formData: FormData
   const ctx = getRlsContext(user);
   const parsed = invoiceSchema.safeParse({
     clientId: formData.get("clientId"),
+    projectId: formData.get("projectId"),
     amount: formData.get("amount"),
     issueDate: formData.get("issueDate"),
     note: formData.get("note"),
   });
-  if (!parsed.success) return { ok: false, error: "고객사·청구금액(0 이상)·발행일자를 확인해 주세요." };
+  if (!parsed.success) {
+    const noProject = parsed.error.issues.every((i) => i.path[0] === "projectId");
+    return { ok: false, error: noProject ? "프로젝트를 선택해 주세요." : "고객사·청구금액(0 이상)·발행일자를 확인해 주세요." };
+  }
   const result = await createInvoice(ctx, parsed.data);
   if (!result.ok) return result;
   revalidatePath("/billing");
@@ -28,13 +32,17 @@ export async function updateInvoiceAction(id: string, formData: FormData): Promi
   const ctx = getRlsContext(user);
   const parsed = invoiceSchema.safeParse({
     clientId: formData.get("clientId"),
+    projectId: formData.get("projectId"),
     amount: formData.get("amount"),
     issueDate: formData.get("issueDate"),
     note: formData.get("note"),
     // 입금완료 행을 고칠 때만 온다. 안 오면(get의 null이 아니라 undefined) 입금일자를 건드리지 않는다.
     paidDate: formData.has("paidDate") ? formData.get("paidDate") : undefined,
   });
-  if (!parsed.success) return { ok: false, error: "고객사·청구금액(0 이상)·발행일자를 확인해 주세요." };
+  if (!parsed.success) {
+    const noProject = parsed.error.issues.every((i) => i.path[0] === "projectId");
+    return { ok: false, error: noProject ? "프로젝트를 선택해 주세요." : "고객사·청구금액(0 이상)·발행일자를 확인해 주세요." };
+  }
   const result = await updateInvoice(ctx, id, parsed.data);
   if (!result.ok) return result;
   revalidatePath("/billing");

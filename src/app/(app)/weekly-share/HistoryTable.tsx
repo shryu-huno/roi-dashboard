@@ -9,6 +9,7 @@ import type { FixedNoteView } from "@/lib/data/fixed-note";
 import { historyText, type HistoryRow } from "@/lib/weekly-history";
 import { ymValue } from "@/lib/month-range";
 import { weekLabel, weekMonth, weekRange } from "@/lib/week";
+import { cardKey } from "@/lib/weekly-share-view";
 import type { OtherWorkView, WeeklyShareView } from "@/lib/data/weekly-share";
 
 type Draft = { thisWeek: string; nextWeek: string; note: string; noSpecial: boolean };
@@ -32,7 +33,15 @@ function columnWidths(grouped: boolean, single: boolean): number[] {
 }
 
 function sectionsOf(rows: HistoryRow[], single: string | null): { title: string; rows: HistoryRow[] }[] {
-  if (single) return [{ title: single, rows }];
+  if (single) {
+    // 프로젝트가 2개 이상이면 프로젝트마다 한 구역(rows가 이미 프로젝트 순서다).
+    const byProject = new Map<string, HistoryRow[]>();
+    for (const r of rows) {
+      const name = (r.kind === "client" && r.projectName) || single;
+      byProject.set(name, [...(byProject.get(name) ?? []), r]);
+    }
+    return byProject.size ? [...byProject].map(([title, list]) => ({ title, rows: list })) : [{ title: single, rows }];
+  }
   // 주의 소속 월(4일 이상 걸친 달)별로 나누고 최근 달부터. 같은 달 안의 순서(PM→고객사→주차)는 그대로 둔다.
   const map = new Map<number, { title: string; rows: HistoryRow[] }>();
   for (const r of rows) {
@@ -108,7 +117,7 @@ export function HistoryTable({
       setMsg(null);
       const out = await submitWeeklyAction(
         r.kind === "client"
-          ? { weekStart: r.weekStart, entries: [{ clientId: r.clientId, ...draft, version: r.share!.version }], other: null }
+          ? { weekStart: r.weekStart, entries: [{ clientId: r.clientId, projectId: r.projectId, ...draft, version: r.share!.version }], other: null }
           : { weekStart: r.weekStart, entries: [], other: { tags: r.other.tags, thisWeek: draft.thisWeek, nextWeek: draft.nextWeek, note: draft.note } },
       );
       if (!out.ok) {
@@ -117,7 +126,7 @@ export function HistoryTable({
       }
       const res = out.result;
       if (r.kind === "client") {
-        const conflict = res.conflicts.find((c) => c.clientId === r.clientId);
+        const conflict = res.conflicts.find((c) => c.clientId === r.clientId && c.projectId === (r.projectId ?? ""));
         if (conflict) {
           setMsg("다른 화면에서 방금 수정했어요. 최신 내용으로 바꿨으니 확인한 뒤 다시 수정해 주세요.");
           setEditing(null);
@@ -128,7 +137,7 @@ export function HistoryTable({
           setMsg("이미 제출한 내용을 모두 비울 수는 없어요. 내용을 입력해 주세요.");
           return;
         }
-        const cur = res.current[r.clientId];
+        const cur = res.current[cardKey(r.clientId, r.projectId ?? "")];
         if (cur) setOverrides((o) => ({ ...o, [r.key]: cur }));
       } else {
         if (res.other === "rejected") {
@@ -161,6 +170,9 @@ export function HistoryTable({
 
   const cols = (grouped ? 2 : single ? 0 : 1) + (single ? 5 : 4); // 주차 열은 고객사 하나를 볼 때만
   const sections = sectionsOf(view, section);
+  // 고객사 하나를 프로젝트별로 볼 때는 구역을 접고 펼친다. 기본은 첫(최근) 프로젝트만 펼침.
+  const byProject = single && view.some((r) => r.kind === "client" && r.projectName);
+  const [openedProjects, setOpenedProjects] = useState<Record<string, boolean>>({});
 
   // 여러 주가 보이면 주차별로 접을 수 있다(고객사 하나만 볼 때는 이어 읽는 화면이라 제외). 기본은 최신 주만 펼침.
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
@@ -238,7 +250,8 @@ export function HistoryTable({
           조건에 맞는 주간공유가 없어요.
         </p>
       ) : (
-        sections.map((sec) => {
+        sections.map((sec, secIndex) => {
+          const secOpen = !byProject || (openedProjects[sec.title] ?? (searching || secIndex === 0));
           let lastPart: string | null = null;
           let lastGroup = "";
           let lastWeek = "";
@@ -261,10 +274,24 @@ export function HistoryTable({
               {/* 여러 고객사의 한 달치면 주차 줄만으로 충분해 월 제목을 뺀다. 고객사 하나를 볼 때는 연도를 알 수 있게 남긴다 */}
               {(single || sections.length > 1) && (
                 <div className="border-b border-[var(--color-border)] px-5 py-3">
-                  <h2 className="text-base font-semibold">{sec.title}</h2>
+                  <h2 className="text-base font-semibold">
+                    {byProject ? (
+                      <button
+                        type="button"
+                        aria-expanded={secOpen}
+                        onClick={() => setOpenedProjects((o) => ({ ...o, [sec.title]: !secOpen }))}
+                        className="flex w-full items-center gap-2 text-left"
+                      >
+                        <span className="text-[var(--color-primary)]">{secOpen ? "▾" : "▸"}</span>
+                        {sec.title}
+                      </button>
+                    ) : (
+                      sec.title
+                    )}
+                  </h2>
                 </div>
               )}
-              <div className="overflow-x-auto">
+              <div className={secOpen ? "overflow-x-auto" : "hidden"}>
                 <table className="w-full min-w-[980px] table-fixed text-sm">
                   <colgroup>
                     {columnWidths(grouped, single).map((w, i) => (
@@ -295,7 +322,7 @@ export function HistoryTable({
                         lastGroup = "";
                       }
                       const pmSpan = pmSpans.get(r.key); // 병합 칸의 첫 행에만 값이 있다
-                      const group = `${r.pmId ?? "-"}/${r.kind === "client" ? r.clientId : "other"}`;
+                      const group = `${r.pmId ?? "-"}/${r.kind === "client" ? `${r.clientId}/${r.projectName ?? ""}` : "other"}`;
                       const showGroup = !single && group !== lastGroup;
                       const open = isOpen(r.weekStart);
                       lastGroup = group;
@@ -348,7 +375,10 @@ export function HistoryTable({
                                 <td className={`${tdCls} break-keep font-semibold`}>
                                   {showGroup ? (
                                     r.kind === "client" ? (
-                                      r.clientName
+                                      <>
+                                        {r.clientName}
+                                        {r.projectName && <span className="mt-0.5 block text-xs font-normal text-[var(--color-muted)]">{r.projectName}</span>}
+                                      </>
                                     ) : (
                                       <span className="rounded bg-[var(--color-hover)] px-2 py-0.5 text-xs font-semibold text-[var(--color-primary)]">기타 업무</span>
                                     )

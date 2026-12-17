@@ -81,8 +81,6 @@ export default async function WeeklySharePage({ searchParams }: { searchParams: 
         filter={{ ym, minYm, maxYm, weeks: chips, selectedWeek: week }}
         key={`${user.id}|${week}|${ym.year}-${ym.month}`}
         weekStart={week}
-        year={ym.year}
-        month={ym.month}
         clients={data.clients}
         other={data.other}
         prevOtherNextWeek={data.prevOtherNextWeek}

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { PaymentRequestClientCombobox } from "@/components/PaymentRequestClientCombobox";
 import { formatThousands, digitsOnly } from "@/lib/format";
 import { createInvoiceAction } from "./actions";
+import { ProjectSelect } from "./ProjectSelect";
+import type { ProjectOption } from "@/lib/data/invoices";
 import { OK } from "@/lib/action-state";
 import { FIELD } from "../weekly-share/filter-style";
 import { CARD } from "@/components/table-style";
@@ -12,9 +14,10 @@ import { Toast } from "@/components/Toast";
 
 // 청구 입력 폼. 예시 화면과 동일한 카드형 레이아웃. 고객사는 배정된 고객사만 검색 선택,
 // 청구금액(VAT 포함)·계산서 발행일자·비고를 받아 저장하면 하단 청구 리스트에 반영된다.
-export function InvoiceForm({ clients }: { clients: { id: string; name: string }[] }) {
+export function InvoiceForm({ clients, projects }: { clients: { id: string; name: string }[]; projects: Record<string, ProjectOption[]> }) {
   const router = useRouter();
   const [clientId, setClientId] = useState<string | null>(null);
+  const [projectId, setProjectId] = useState("");
   const [amount, setAmount] = useState("");
   const [issueDate, setIssueDate] = useState("");
   const [note, setNote] = useState("");
@@ -30,6 +33,7 @@ export function InvoiceForm({ clients }: { clients: { id: string; name: string }
 
     const fd = new FormData();
     fd.set("clientId", clientId);
+    fd.set("projectId", projectId);
     fd.set("amount", amount);
     fd.set("issueDate", issueDate);
     fd.set("note", note);
@@ -38,6 +42,7 @@ export function InvoiceForm({ clients }: { clients: { id: string; name: string }
       const res = await createInvoiceAction(OK, fd);
       if (res.ok) {
         setClientId(null);
+        setProjectId("");
         setAmount("");
         setIssueDate("");
         setNote("");
@@ -58,8 +63,12 @@ export function InvoiceForm({ clients }: { clients: { id: string; name: string }
       <label className={FIELD}>
         고객사
         <div className="mt-1.5 w-80">
-          <PaymentRequestClientCombobox dropdownStyle clients={clients} selectedId={clientId} onSelect={(c) => setClientId(c?.id ?? null)} />
+          <PaymentRequestClientCombobox dropdownStyle clients={clients} selectedId={clientId} onSelect={(c) => { setClientId(c?.id ?? null); setProjectId((c && projects[c.id]?.[0]?.id) || ""); }} />
         </div>
+      </label>
+      <label className={FIELD}>
+        프로젝트
+        <ProjectSelect options={clientId ? projects[clientId] ?? [] : []} value={projectId} onChange={setProjectId} disabled={!clientId} className="mt-1.5 w-80" />
       </label>
       <label className={FIELD}>
         청구금액(VAT 포함)
@@ -68,7 +77,7 @@ export function InvoiceForm({ clients }: { clients: { id: string; name: string }
           value={amount}
           onChange={(e) => setAmount(formatThousands(e.target.value))}
           placeholder="0"
-          className={`${inputCls} w-40 text-right`}
+          className={`${inputCls} w-44 text-right`}
         />
       </label>
       <label className={FIELD}>

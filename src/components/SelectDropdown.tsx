@@ -18,6 +18,7 @@ export function SelectDropdown({
   onChange,
   ariaLabel,
   buttonClassName,
+  disabled,
 }: {
   name?: string;
   options: Option[];
@@ -26,6 +27,7 @@ export function SelectDropdown({
   onChange?: (value: string) => void;
   ariaLabel?: string;
   buttonClassName?: string; // 주면 버튼 기본 모양 대신 쓴다(길면 말줄임)
+  disabled?: boolean;
 }) {
   const [value, setValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
@@ -77,6 +79,7 @@ export function SelectDropdown({
       {name && <input type="hidden" name={name} value={value} />}
       <button
         type="button"
+        disabled={disabled}
         onClick={toggleOpen}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") {
@@ -95,18 +98,20 @@ export function SelectDropdown({
             setOpen(false);
           }
         }}
+        title={current?.label}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`flex w-full items-center justify-center gap-1 text-center text-sm ${
+        className={`relative flex w-full items-center justify-center text-center text-sm ${
           buttonClassName ?? "rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-2"
         }`}
       >
-        <span className={buttonClassName ? "truncate" : undefined}>{current?.label ?? ""}</span>
-        <span aria-hidden>⌄</span>
+        <span className={`min-w-0 px-3 ${buttonClassName ? "truncate" : ""}`}>{current?.label ?? ""}</span>
+        {/* 화살표는 글자 길이와 상관없이 항상 상자 끝에(고객사 선택 칸과 같은 자리) */}
+        <span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">⌄</span>
       </button>
       <FloatingList anchorRef={boxRef} open={open}>
-        <ul ref={listRef} role="listbox" className="max-h-60 w-full overflow-auto rounded border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg">
+        <ul ref={listRef} role="listbox" className="max-h-60 w-max min-w-full overflow-auto rounded border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg">
           {options.map((o, i) => (
             <li key={o.value}>
               <button
@@ -119,7 +124,7 @@ export function SelectDropdown({
                   select(o.value);
                 }}
                 onMouseEnter={() => setHighlight(i)}
-                className={`block w-full px-2 py-2 text-center text-sm disabled:opacity-40 ${
+                className={`block w-full whitespace-nowrap px-2 py-2 text-center text-sm disabled:opacity-40 ${
                   o.value === value
                     ? "bg-[var(--color-primary)] text-white"
                     : i === highlight

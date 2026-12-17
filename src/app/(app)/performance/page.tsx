@@ -2,7 +2,8 @@ import { requireUser } from "@/lib/auth/session";
 import { getRlsContext } from "@/lib/context";
 import { listClients } from "@/lib/data/clients";
 import { listTasks } from "@/lib/data/tasks";
-import { listPerformance, listPerformanceTotals } from "@/lib/data/performance";
+import { listMonthProjects, listPerformance, listPerformanceTotals } from "@/lib/data/performance";
+import { projectOptions } from "@/lib/project-pick";
 import { PerformanceGrid } from "./PerformanceGrid";
 import { PerformanceManualButton } from "./PerformanceManualButton";
 import { PerformanceFilter } from "./PerformanceFilter";
@@ -10,7 +11,7 @@ import { PerformanceFilter } from "./PerformanceFilter";
 export default async function PerformancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ clientId?: string; year?: string; month?: string }>;
+  searchParams: Promise<{ clientId?: string; projectId?: string; year?: string; month?: string }>;
 }) {
   const sp = await searchParams;
   const user = await requireUser();
@@ -28,7 +29,11 @@ export default async function PerformancePage({
   const year = Number(sp.year) || defaultYear;
   const month = Number(sp.month) || defaultMonth;
 
-  const [tasks, perf, totals] = clientId
+  // 고른 달에 프로젝트가 여럿이면 하나를 골라 그 과업만 보여 준다. 고르지 않았으면 가장 최근 것.
+  const projects = clientId ? projectOptions(await listMonthProjects(ctx, clientId, year, month), kstToday) : [];
+  const projectId = (projects.find((p) => p.id === sp.projectId) ?? projects[0])?.id;
+
+  const [allTasks, perf, totals] = clientId
     ? await Promise.all([
         listTasks(ctx, clientId, { year, month }),
         listPerformance(ctx, clientId, year, month),
@@ -37,6 +42,7 @@ export default async function PerformancePage({
         listPerformanceTotals(ctx, clientId, { basis: "project", year, month }),
       ])
     : [[], [], []];
+  const tasks = projectId ? allTasks.filter((t) => t.projectId === projectId) : allTasks;
   // count가 null인 레코드는 금액 직접입력 모드 → 금액을 초깃값으로 복원.
   const initialCounts = Object.fromEntries(perf.filter((p) => p.count != null).map((p) => [p.taskId, p.count!]));
   const initialAmounts = Object.fromEntries(perf.filter((p) => p.count == null).map((p) => [p.taskId, p.amount]));
@@ -52,6 +58,8 @@ export default async function PerformancePage({
       <PerformanceFilter
         clients={clients.map((c) => ({ id: c.id, name: c.name }))}
         clientId={sp.clientId || undefined}
+        projects={projects}
+        projectId={projectId}
         year={year}
         month={month}
       />
@@ -63,7 +71,7 @@ export default async function PerformancePage({
       ) : (
         <>
           <PerformanceGrid
-            key={`${clientId}-${year}-${month}`}
+            key={`${clientId}-${projectId}-${year}-${month}`}
             clientId={clientId}
             year={year}
             month={month}

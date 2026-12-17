@@ -26,6 +26,25 @@ export function listPerformance(ctx: RlsContext, clientId: string, year: number,
   );
 }
 
+/** 그 달이 계약기간에 걸친 프로젝트(보관 제외). 실적 입력의 프로젝트 선택지. 기간 조건은 listTasks 와 같다. */
+export function listMonthProjects(ctx: RlsContext, clientId: string, year: number, month: number) {
+  const monthStart = new Date(Date.UTC(year, month - 1, 1));
+  const monthEnd = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
+  return withRLS(ctx, (tx) =>
+    tx.project.findMany({
+      where: {
+        clientId,
+        deletedAt: null,
+        AND: [
+          { OR: [{ contractStart: null }, { contractStart: { lte: monthEnd } }] },
+          { OR: [{ contractEnd: null }, { contractEnd: { gte: monthStart } }] },
+        ],
+      },
+      select: { id: true, name: true, contractStart: true, contractEnd: true, createdAt: true },
+    }),
+  );
+}
+
 export type PerformanceTotal = { taskId: string; totalCount: number; totalAmount: number };
 
 // 누적 집계 기준.

@@ -2,12 +2,16 @@ import type { Prisma } from "@prisma/client";
 import { withRLS, type RlsContext } from "@/lib/rls";
 import { canWriteWeeklyShare } from "@/lib/auth/rbac";
 import { inContract, type ContractPeriod } from "@/lib/clients/contract-period";
-import type { HistoryOther, HistoryShare } from "@/lib/weekly-history";
+import { projectNames } from "@/lib/project-pick";
+import { cardKey } from "@/lib/weekly-share-view";
+import type { HistoryOther, HistoryProject, HistoryShare } from "@/lib/weekly-history";
 
 // ---- 입력/결과 타입 ---------------------------------------------------------------
 
 export type WeeklyEntryInput = {
   clientId: string;
+  projectId?: string; // 겹치는 주의 프로젝트 칸. 없거나 빈 값 = 나누지 않음
+  adopt?: boolean; // 그 칸에 기록이 없으면, 나누기 전에 쓴 기록을 이 프로젝트 것으로 옮긴다
   thisWeek: string;
   nextWeek: string;
   note: string;
@@ -55,6 +59,7 @@ export type OtherWorkView = {
 
 export type WeeklyConflict = {
   clientId: string;
+  projectId: string;
   updatedByName: string | null; // 먼저 저장한 사람(내가 다른 화면에서 저장한 경우 본인)
   updatedAt: Date;
 };
@@ -65,10 +70,10 @@ export type WeeklySubmitResult = {
   unchanged: string[]; // 내용이 같아 건드리지 않은 고객사(시각·수정 표시 유지)
   skipped: string[]; // 비어 있는 새 카드(저장하지 않음)
   conflicts: WeeklyConflict[]; // 그 사이 같은 사람이 다른 화면에서 저장해 저장하지 않은 카드
-  rejected: { clientId: string; reason: "NOT_ASSIGNED" | "EMPTY_EXISTING" }[];
+  rejected: { clientId: string; projectId: string; reason: "NOT_ASSIGNED" | "EMPTY_EXISTING" }[];
   other: "none" | "saved" | "unchanged" | "skipped" | "rejected";
   // 제출 후 각 카드의 내 최신 저장 상태(충돌한 카드는 먼저 저장된 내용). 화면이 새로고침 없이 상태를 맞추는 데 쓴다.
-  current: Record<string, WeeklyShareView | null>;
+  current: Record<string, WeeklyShareView | null>; // 키: cardKey(고객사, 프로젝트)
   otherCurrent: OtherWorkView | null;
 };
 
@@ -79,7 +84,11 @@ const ymdOf = (d: Date) => d.toISOString().slice(0, 10);
 
 const nameSelect = { select: { name: true, email: true } } as const;
 // 계약기간 판단에 쓰는 프로젝트(보관된 것은 제외).
-const periodSelect = { where: { deletedAt: null }, select: { contractStart: true, contractEnd: true } } as const;
+const periodSelect = {
+  where: { deletedAt: null },
+  orderBy: [{ contractStart: "asc" }, { createdAt: "asc" }] as Prisma.ProjectOrderByWithRelationInput[],
+  select: { id: true, name: true, contractStart: true, contractEnd: true },
+} as const;
 type ShareRow = Prisma.WeeklyShareGetPayload<{ include: { createdBy: typeof nameSelect; updatedBy: typeof nameSelect } }>;
 const shareInclude = { createdBy: nameSelect, updatedBy: nameSelect } as const;
 const displayName = (u: { name: string | null; email: string } | null) => (u ? u.name ?? u.email : null);
@@ -134,7 +143,7 @@ const sameText = (
 /**
  * 주간 공유 제출 한 번으로 고객사 카드들과 기타 업무를 저장한다(임시저장 없음).
  *  - 쓰기는 PM/파트장이면서 그 고객사의 담당 PM인 경우만. 관리자·비담당 PM은 거부(DB RLS도 막는다).
- *  - 기록은 (주, 고객사, 작성자)당 1건이다. 공동 담당 고객사도 각자 자기 기록만 만들고 고치며, 다른 담당자의 기록은 건드리지 않는다.
+ *  - 기록은 (주, 고객사, 작성자, 프로젝트 칸)당 1건이다(프로젝트가 겹치는 주만 칸이 나뉜다). 공동 담당 고객사도 각자 자기 기록만 만들고 고치며, 다른 담당자의 기록은 건드리지 않는다.
  *  - 같은 사람이 두 화면에서 동시에 고치는 경우를 version으로 감지한다.
  *    충돌한 카드만 저장하지 않고 알리며, 나머지 카드는 정상 저장한다.
  *  - 내용이 같으면 저장하지 않아 시각·수정자·수정 표시·version이 바뀌지 않는다.
@@ -160,27 +169,33 @@ export function submitWeekly(ctx: RlsContext, input: WeeklySubmitInput): Promise
         : [],
     );
 
-    const conflictOf = async (clientId: string) => {
+    const keyOf = (clientId: string, projectId: string) => ({
+      weekStart_clientId_createdById_projectId: { weekStart, clientId, createdById: ctx.userId, projectId },
+    });
+    const conflictOf = async (clientId: string, projectId: string) => {
       const cur = await tx.weeklyShare.findUnique({
-        where: { weekStart_clientId_createdById: { weekStart, clientId, createdById: ctx.userId } },
+        where: keyOf(clientId, projectId),
         include: { updatedBy: { select: { name: true, email: true } } },
       });
       result.conflicts.push({
         clientId,
+        projectId,
         updatedByName: cur?.updatedBy ? cur.updatedBy.name ?? cur.updatedBy.email : null,
         updatedAt: cur?.updatedAt ?? new Date(),
       });
     };
 
     for (const e of input.entries) {
-      if (!assigned.has(e.clientId)) {
-        result.rejected.push({ clientId: e.clientId, reason: "NOT_ASSIGNED" });
+      const projectId = e.projectId ?? "";
+      const reject = (reason: "NOT_ASSIGNED" | "EMPTY_EXISTING") => result.rejected.push({ clientId: e.clientId, projectId, reason });
+      if (!assigned.has(e.clientId) || (projectId && !(await tx.project.findFirst({ where: { id: projectId, clientId: e.clientId }, select: { id: true } })))) {
+        reject("NOT_ASSIGNED");
         continue;
       }
       const next = normalizeEntry(e);
-      const existing = await tx.weeklyShare.findUnique({
-        where: { weekStart_clientId_createdById: { weekStart, clientId: e.clientId, createdById: ctx.userId } },
-      });
+      let existing = await tx.weeklyShare.findUnique({ where: keyOf(e.clientId, projectId) });
+      // 나누기 전에 쓴 기록을 이 칸에서 보고 있었으면 그 기록을 고치면서 프로젝트를 붙인다.
+      if (!existing && e.adopt && projectId) existing = await tx.weeklyShare.findUnique({ where: keyOf(e.clientId, "") });
 
       if (!existing) {
         if (!hasEntryContent(next)) {
@@ -189,16 +204,16 @@ export function submitWeekly(ctx: RlsContext, input: WeeklySubmitInput): Promise
         }
         // 같은 사람이 다른 화면에서 먼저 만들었으면(유니크 충돌) 삽입이 건너뛰어져 count=0 → 충돌.
         const { count } = await tx.weeklyShare.createMany({
-          data: [{ weekStart, clientId: e.clientId, ...next, createdById: ctx.userId, updatedById: ctx.userId }],
+          data: [{ weekStart, clientId: e.clientId, projectId, ...next, createdById: ctx.userId, updatedById: ctx.userId }],
           skipDuplicates: true,
         });
         if (count === 1) result.saved.push(e.clientId);
-        else await conflictOf(e.clientId);
+        else await conflictOf(e.clientId, projectId);
         continue;
       }
 
       if (!hasEntryContent(next)) {
-        result.rejected.push({ clientId: e.clientId, reason: "EMPTY_EXISTING" });
+        reject("EMPTY_EXISTING");
         continue;
       }
       if (sameText(existing, next)) {
@@ -206,15 +221,15 @@ export function submitWeekly(ctx: RlsContext, input: WeeklySubmitInput): Promise
         continue;
       }
       if (e.version !== existing.version) {
-        await conflictOf(e.clientId);
+        await conflictOf(e.clientId, existing.projectId);
         continue;
       }
       const { count } = await tx.weeklyShare.updateMany({
         where: { id: existing.id, version: existing.version },
-        data: { ...next, updatedById: ctx.userId, editedAt: new Date(), version: { increment: 1 } },
+        data: { ...next, projectId, updatedById: ctx.userId, editedAt: new Date(), version: { increment: 1 } },
       });
       if (count === 1) result.saved.push(e.clientId);
-      else await conflictOf(e.clientId);
+      else await conflictOf(e.clientId, existing.projectId);
     }
 
     if (input.other) result.other = await saveOtherWork(tx, ctx, weekStart, input.other, writer);
@@ -226,10 +241,11 @@ export function submitWeekly(ctx: RlsContext, input: WeeklySubmitInput): Promise
         where: { weekStart, clientId: { in: assignedIds }, createdById: ctx.userId },
         include: shareInclude,
       });
-      const byClient = new Map(rows.map((r) => [r.clientId, r]));
-      for (const id of assignedIds) {
-        const row = byClient.get(id);
-        result.current[id] = row ? toShareView(row) : null;
+      const byCard = new Map(rows.map((r) => [cardKey(r.clientId, r.projectId), r]));
+      for (const e of input.entries.filter((x) => assigned.has(x.clientId))) {
+        const projectId = e.projectId ?? "";
+        const row = byCard.get(cardKey(e.clientId, projectId)) ?? (e.adopt ? byCard.get(e.clientId) : undefined);
+        result.current[cardKey(e.clientId, projectId)] = row ? toShareView(row) : null;
       }
     }
     if (input.other && writer) {
@@ -287,6 +303,9 @@ export type WeeklyBatchClient = {
   share: WeeklyShareView | null; // 내 이번 주 기록(없으면 미작성)
   prevNextWeek: string; // 내 지난주 기록의 "다음주" 내용 — "지난주 계획 가져오기"용
   coShares: WeeklyShareView[]; // 공동 담당자들이 쓴 이번 주 기록(읽기 전용, 작성자 이름순)
+  projectId: string; // 칸의 프로젝트. 빈 값 = 나누지 않은 칸
+  projectName: string; // 겹쳐서 나뉜 칸에만
+  adopt: boolean; // 나누기 전에 쓴 기록을 보여 주는 첫 칸 — 저장하면 이 프로젝트 것이 된다
 };
 
 export type WeeklyBatchData = {
@@ -332,24 +351,38 @@ export function loadWeeklyBatch(
     const written = new Set(grouped.map((r) => `${r.clientId}|${ymdOf(r.weekStart)}`));
     const shownIn = (c: { id: string; projects: ContractPeriod[] }, week: string) =>
       inContract(c.projects, week) || written.has(`${c.id}|${week}`);
-    return {
-      clients: clients.filter((c) => shownIn(c, p.weekStart)).map((c) => {
-        const ofClient = shares.filter((r) => r.clientId === c.id);
-        const mine = ofClient.filter((r) => r.createdById === p.pmId);
-        const cur = mine.find((r) => ymdOf(r.weekStart) === p.weekStart);
-        const prev = mine.find((r) => ymdOf(r.weekStart) === p.prevWeekStart);
-        const co = ofClient
-          .filter((r) => r.createdById !== p.pmId && ymdOf(r.weekStart) === p.weekStart)
-          .map(toShareView)
-          .sort((a, b) => (a.createdByName ?? "").localeCompare(b.createdByName ?? "", "ko"));
+    // 한 고객사의 칸: 그 주에 겹치는 프로젝트가 2개 이상이면 프로젝트마다, 아니면 하나.
+    const cardsOf = (c: (typeof clients)[number]): WeeklyBatchClient[] => {
+      const ofClient = shares.filter((r) => r.clientId === c.id);
+      const mine = ofClient.filter((r) => r.createdById === p.pmId);
+      const curMine = mine.filter((r) => ymdOf(r.weekStart) === p.weekStart);
+      const prevMine = mine.filter((r) => ymdOf(r.weekStart) === p.prevWeekStart);
+      const co = ofClient
+        .filter((r) => r.createdById !== p.pmId && ymdOf(r.weekStart) === p.weekStart)
+        .sort((a, b) => (displayName(a.createdBy) ?? "").localeCompare(displayName(b.createdBy) ?? "", "ko"));
+      const overlapping = c.projects.filter((pr) => inContract([pr], p.weekStart)).map((pr) => pr.id);
+      const slots = [...new Set([...(overlapping.length > 1 ? overlapping : []), ...curMine.map((r) => r.projectId).filter(Boolean)])];
+      if (slots.length === 0) slots.push("");
+      const names = new Map(projectNames(c.projects).map((n, i) => [c.projects[i].id, n]));
+      return slots.map((projectId, i) => {
+        // 나누지 않은 칸은 전부, 나뉜 칸은 자기 것 + (첫 칸만) 나누기 전 기록.
+        const here = (r: { projectId: string }) => !projectId || r.projectId === projectId || (i === 0 && !r.projectId);
+        const own = curMine.find((r) => r.projectId === projectId);
+        const cur = own ?? (projectId && i === 0 ? curMine.find((r) => !r.projectId) : undefined);
         return {
           id: c.id,
           name: c.name,
           share: cur ? toShareView(cur) : null,
-          prevNextWeek: prev?.nextWeek ?? "",
-          coShares: co,
+          prevNextWeek: prevMine.filter(here).map((r) => r.nextWeek).filter(Boolean).join("\n"),
+          coShares: co.filter(here).map(toShareView),
+          projectId,
+          projectName: projectId ? names.get(projectId) ?? "" : "",
+          adopt: !!cur && !own,
         };
-      }),
+      });
+    };
+    return {
+      clients: clients.filter((c) => shownIn(c, p.weekStart)).flatMap(cardsOf),
       other: other ? toOtherView(other) : null,
       prevOtherNextWeek: prevOther?.nextWeek ?? "",
       weekStatus: weekStatusOf(grouped),
@@ -380,7 +413,7 @@ export function earliestWeekStart(ctx: RlsContext): Promise<string | null> {
 
 export type WeeklyHistoryData = {
   pms: { id: string; name: string; partName: string | null }[]; // 파트 순서 → 이름순
-  clientsByPm: Record<string, { id: string; name: string; projects: ContractPeriod[] }[]>; // 공동 담당 고객사는 담당 PM 모두에게 들어간다
+  clientsByPm: Record<string, { id: string; name: string; projects: HistoryProject[] }[]>; // 공동 담당 고객사는 담당 PM 모두에게 들어간다
   shares: HistoryShare[]; // 담당자별 기록(공동 담당 고객사는 같은 주에 여러 건)
   others: HistoryOther[];
 };
@@ -421,10 +454,15 @@ export function loadWeeklyHistory(ctx: RlsContext, p: { pmIds: string[]; weeks: 
     return {
       pms,
       clientsByPm,
-      shares: shares.map((r) => ({ ...toShareView(r), clientId: r.clientId, weekStart: ymdOf(r.weekStart), authorId: r.createdById })),
+      shares: shares.map((r) => ({ ...toShareView(r), clientId: r.clientId, weekStart: ymdOf(r.weekStart), authorId: r.createdById, projectId: r.projectId })),
       others: others.map((r) => ({ ...toOtherView(r), authorId: r.authorId, weekStart: ymdOf(r.weekStart) })),
     };
   });
+}
+
+/** 히스토리를 프로젝트별로 묶을 때 쓰는 고객사의 프로젝트 목록. */
+export function listHistoryProjects(ctx: RlsContext, clientId: string): Promise<HistoryProject[]> {
+  return withRLS(ctx, (tx) => tx.project.findMany({ where: { clientId, deletedAt: null }, orderBy: periodSelect.orderBy, select: periodSelect.select }));
 }
 
 /**
@@ -435,6 +473,6 @@ export function loadWeeklyHistory(ctx: RlsContext, p: { pmIds: string[]; weeks: 
 export function loadClientHistoryShares(ctx: RlsContext, clientId: string): Promise<HistoryShare[]> {
   return withRLS(ctx, async (tx) => {
     const shares = await tx.weeklyShare.findMany({ where: { clientId }, include: shareInclude });
-    return shares.map((r) => ({ ...toShareView(r), clientId: r.clientId, weekStart: ymdOf(r.weekStart), authorId: r.createdById }));
+    return shares.map((r) => ({ ...toShareView(r), clientId: r.clientId, weekStart: ymdOf(r.weekStart), authorId: r.createdById, projectId: r.projectId }));
   });
 }

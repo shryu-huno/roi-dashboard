@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { InvoiceRow as InvoiceRowData } from "@/lib/data/invoices";
+import type { InvoiceRow as InvoiceRowData, ProjectOption } from "@/lib/data/invoices";
 import { PaymentRequestClientCombobox } from "@/components/PaymentRequestClientCombobox";
 import { InvoiceRow } from "./InvoiceRow";
 import { Toast } from "@/components/Toast";
+import { SelectDropdown } from "@/components/SelectDropdown";
 import { formatWon } from "@/lib/format";
 import { CARD, TH } from "@/components/table-style";
 import { FIELD } from "../weekly-share/filter-style";
@@ -12,17 +13,20 @@ import { FIELD } from "../weekly-share/filter-style";
 type SortKey = "clientName" | "businessType" | "pmLabel" | "amount" | "issueDate" | "paidDate";
 type Sort = { key: SortKey; dir: "asc" | "desc" };
 type StatusFilter = "all" | "unpaid" | "paid";
-type Filters = { clientId: string; from: string; to: string; status: StatusFilter };
+// projectId: "" 전체, NO_PROJECT 미지정, 그 외 프로젝트 id
+type Filters = { clientId: string; projectId: string; from: string; to: string; status: StatusFilter };
+const NO_PROJECT = "none";
 
 const PAGE_SIZE = 50;
 
 // 발행일자를 YYYY-MM-DD 문자열로. type="date" 입력값과 직접 비교하기 위함(표에 보이는 날짜와 같은 값).
 const ymd = (date: Date | string) => new Date(date).toISOString().slice(0, 10);
 
-// 정렬 전에 적용하는 조회 필터. 고객사·발행일자 기간·입금상태.
+// 정렬 전에 적용하는 조회 필터. 고객사·프로젝트·발행일자 기간·입금상태.
 function filterRows(rows: InvoiceRowData[], f: Filters): InvoiceRowData[] {
   return rows.filter((r) => {
     if (f.clientId && r.clientId !== f.clientId) return false;
+    if (f.projectId && (r.projectId ?? NO_PROJECT) !== f.projectId) return false;
     if (f.from || f.to) {
       const d = ymd(r.issueDate);
       if (f.from && d < f.from) return false;
@@ -60,21 +64,23 @@ function sortRows(rows: InvoiceRowData[], sort: Sort | null): InvoiceRowData[] {
 }
 
 // 청구 리스트. 접근 가능한 청구를 표시(범위 제한은 RLS가 처리).
-// 상단 필터 바(고객사·발행일자 기간·입금상태)로 조회 범위를 좁힐 수 있고,
+// 상단 필터 바(고객사·프로젝트·발행일자 기간·입금상태)로 조회 범위를 좁힐 수 있고,
 // 고객사~입금일자 모든 열을 오름/내림차순 정렬할 수 있다.
 export function InvoiceList({
   rows,
   clients,
+  projects,
 }: {
   rows: InvoiceRowData[];
   clients: { id: string; name: string }[];
+  projects: Record<string, ProjectOption[]>;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort | null>(null);
   // 행에서 저장·삭제에 성공하면 알림. 행이 필터에서 빠져도 보이도록 목록이 들고 있는다.
   const [toast, setToast] = useState({ text: "", n: 0 });
   const notify = (text: string) => setToast((t) => ({ text, n: t.n + 1 }));
-  const [filters, setFilters] = useState<Filters>({ clientId: "", from: "", to: "", status: "all" });
+  const [filters, setFilters] = useState<Filters>({ clientId: "", projectId: "", from: "", to: "", status: "all" });
 
   const visible = useMemo(() => sortRows(filterRows(rows, filters), sort), [rows, filters, sort]);
   // 처음엔 PAGE_SIZE건만 그리고 "더보기"로 늘린다. 필터·정렬이 바뀌면 다시 처음 건수로.
@@ -125,15 +131,31 @@ export function InvoiceList({
               dropdownStyle
               clients={clients}
               selectedId={filters.clientId || null}
-              onSelect={(c) => setFilters((f) => ({ ...f, clientId: c?.id ?? "" }))}
+              onSelect={(c) => setFilters((f) => ({ ...f, clientId: c?.id ?? "", projectId: "" }))}
             />
           </div>
         </label>
+        <label className={FIELD}>
+          프로젝트
+          <SelectDropdown
+            ariaLabel="프로젝트"
+            defaultValue={filters.projectId}
+            disabled={!filters.clientId}
+            onChange={(v) => setFilters((f) => ({ ...f, projectId: v }))}
+            options={[
+              { value: "", label: "전체" },
+              ...(projects[filters.clientId] ?? []).map((p) => ({ value: p.id, label: p.label })),
+              ...(filters.clientId ? [{ value: NO_PROJECT, label: "미지정" }] : []),
+            ]}
+            className="mt-1.5 w-80"
+            buttonClassName="h-[38px] rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[var(--color-fg)] disabled:opacity-50"
+          />
+        </label>
         <div className={FIELD}>
           발행 기간
-          {/* 위 등록칸의 청구금액(w-40)·발행일자(w-44)와 같은 폭·위치 */}
+          {/* 두 날짜는 같은 폭. 위 등록칸의 청구금액·발행일자(w-44)와 폭·위치를 맞춘다 */}
           <div className="mt-1.5 flex items-center">
-            <input type="date" aria-label="시작일" value={filters.from} onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value }))} className={`${selectCls} w-40`} />
+            <input type="date" aria-label="시작일" value={filters.from} onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value }))} className={`${selectCls} w-44`} />
             <span className="w-3 text-center">~</span>
             <input type="date" aria-label="종료일" value={filters.to} onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value }))} className={`${selectCls} w-44`} />
           </div>
@@ -167,16 +189,17 @@ export function InvoiceList({
         <p className="p-8 text-center text-[var(--color-muted)]">조건에 맞는 청구가 없어요.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1200px] table-fixed text-sm tabular-nums">
+          <table className="w-full min-w-[1300px] table-fixed text-sm tabular-nums">
             <colgroup>
-              {[20, 7, 7, 11, 11, 14, 14, 16].map((w, i) => (
+              {[14, 18, 6, 7, 10, 10, 11, 10, 14].map((w, i) => (
                 <col key={i} style={{ width: `${w}%` }} />
               ))}
             </colgroup>
             <thead>
               <tr className="border-b border-[var(--color-border)]">
-                {sortTh("clientName", "고객사")}
-                {sortTh("businessType", "사업자 구분")}
+                {sortTh("clientName", "고객사명")}
+                <th className={TH}>프로젝트</th>
+                {sortTh("businessType", "사업자")}
                 {sortTh("pmLabel", "담당 PM")}
                 {sortTh("amount", "청구금액(VAT 포함)")}
                 {sortTh("issueDate", "계산서 발행일자")}
@@ -191,6 +214,7 @@ export function InvoiceList({
                   key={r.id}
                   row={r}
                   clients={clients}
+                  projects={projects}
                   isEditing={editingId === r.id}
                   onStartEdit={() => setEditingId(r.id)}
                   onStopEdit={() => setEditingId(null)}
