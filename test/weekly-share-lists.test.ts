@@ -47,6 +47,12 @@ describe("loadAdminLists — 역할별로 고를 수 있는 파트·PM", () => {
     expect(l.pms.map((p) => p.name).sort()).toEqual(["leader1", "pmA", "pmB"]);
     expect(l.pms.every((p) => p.partId === p1)).toBe(true);
   });
+  it("파트장: 같은 파트의 최고관리자도 파트원으로 들어간다(비활성은 제외)", async () => {
+    await prisma.user.create({ data: { email: "sa@huno.kr", name: "saInPart", role: "SUPER_ADMIN", status: "ACTIVE", teamId: team1, partId: p1 } });
+    await prisma.user.create({ data: { email: "off@huno.kr", name: "offInPart", role: "PM", status: "INACTIVE", teamId: team1, partId: p1 } });
+    const names = (await loadAdminLists(await user("leader1"))).pms.map((p) => p.name);
+    expect(names.sort()).toEqual(["leader1", "pmA", "pmB", "saInPart"]);
+  });
   it("소속 파트가 없는 파트장: 파트 없음, 본인만(본인 고객사 기록은 볼 수 있다)", async () => {
     const l = await loadAdminLists(await user("leaderNoPart"));
     expect(l.parts).toEqual([]);

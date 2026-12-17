@@ -96,14 +96,18 @@ describe("applyApproval — 파트 배정", () => {
     expect(res2.ok).toBe(false);
   });
 
-  it("PM·파트장이 아닌 역할도 파트를 저장하지만 소속 파트장은 두지 않는다", async () => {
+  it("최고관리자처럼 PM이 아닌 파트원도 파트장이 소속 파트장이 된다(파트 전체 조회)", async () => {
     const leader = await prisma.user.create({ data: { email: "l@huno.kr" } });
     await applyApproval({ userId: leader.id, role: "PART_LEADER", teamId, partId: partA });
     const admin = await prisma.user.create({ data: { email: "a@huno.kr" } });
     await applyApproval({ userId: admin.id, role: "SUPER_ADMIN", teamId, partId: partA });
     const after = await prisma.user.findUnique({ where: { id: admin.id } });
     expect(after?.partId).toBe(partA);
-    expect(after?.partLeaderId).toBeNull();
+    expect(after?.partLeaderId).toBe(leader.id);
+    // 파트장을 다시 저장해도 유지된다
+    await applyApproval({ userId: leader.id, role: "PART_LEADER", teamId, partId: partA });
+    expect((await prisma.user.findUnique({ where: { id: admin.id } }))?.partLeaderId).toBe(leader.id);
+    expect((await prisma.user.findUnique({ where: { id: leader.id } }))?.partLeaderId).toBeNull();
   });
 
   it("파트 배정 전의 기존 PM은 저장해도 기존 소속 파트장(권한)을 잃지 않는다", async () => {

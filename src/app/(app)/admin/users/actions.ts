@@ -10,8 +10,8 @@ import { type ActionState, SAVED } from "@/lib/action-state";
 /**
  * DB 반영 코어 (테스트 대상, 세션 비의존).
  * 파트는 어떤 역할에도 저장할 수 있고(소속 표시용) 반드시 선택한 팀의 파트여야 한다. 한 파트의 파트장은 1명.
- * 소속 파트장(partLeaderId)은 PM에게만 의미가 있다.
- * 사람은 partId로 배분하고, PM의 partLeaderId(파트장 권한 RLS 기준)는 syncPartLeaders가 맞춘다.
+ * 소속 파트장(partLeaderId)은 파트장이 아닌 파트원 모두에게 둔다.
+ * 사람은 partId로 배분하고, 파트원의 partLeaderId(파트장 권한 RLS 기준)는 syncPartLeaders가 맞춘다.
  */
 export async function applyApproval(input: {
   userId: string;
@@ -37,9 +37,9 @@ export async function applyApproval(input: {
     }
   }
 
-  // partLeaderId: PM+파트면 아래 sync가 채운다. 파트와 무관해지는 경우(PM 외 역할, 파트에서 빠짐)만 비운다.
+  // partLeaderId: 파트가 있으면 아래 sync가 채운다. 파트장이 되거나 파트와 무관해지는 경우만 비운다.
   // 파트 배정 전의 기존 PM(partId·새 partId 모두 없음)은 기존 partLeaderId를 유지해 권한을 잃지 않게 한다.
-  const clearLeader = input.role !== "PM" || (!partId && current.partId !== null);
+  const clearLeader = input.role === "PART_LEADER" || (!partId && (current.partId !== null || input.role !== "PM"));
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
       where: { id: input.userId },
