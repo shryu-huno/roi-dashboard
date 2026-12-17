@@ -110,7 +110,7 @@ export function InvoiceRow({
           </div>
         </td>
         <td className={TD}>
-          <ProjectSelect options={clientId ? projects[clientId] ?? [] : []} value={projectId} onChange={setProjectId} disabled={!clientId} className={inputCls} />
+          <ProjectSelect options={clientId ? projects[clientId] ?? [] : []} value={projectId} onChange={setProjectId} disabled={!clientId} className="w-full" />
         </td>
         <td className={TD}>{row.businessType ?? "—"}</td>
         <td className={TD}>{row.pmLabel}</td>

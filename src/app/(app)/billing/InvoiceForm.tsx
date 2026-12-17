@@ -68,7 +68,7 @@ export function InvoiceForm({ clients, projects }: { clients: { id: string; name
       </label>
       <label className={FIELD}>
         프로젝트
-        <ProjectSelect options={clientId ? projects[clientId] ?? [] : []} value={projectId} onChange={setProjectId} disabled={!clientId} className={`${inputCls} w-56`} />
+        <ProjectSelect options={clientId ? projects[clientId] ?? [] : []} value={projectId} onChange={setProjectId} disabled={!clientId} className="mt-1.5 w-56" />
       </label>
       <label className={FIELD}>
         청구금액(VAT 포함)
@@ -77,7 +77,7 @@ export function InvoiceForm({ clients, projects }: { clients: { id: string; name
           value={amount}
           onChange={(e) => setAmount(formatThousands(e.target.value))}
           placeholder="0"
-          className={`${inputCls} w-40 text-right`}
+          className={`${inputCls} w-44 text-right`}
         />
       </label>
       <label className={FIELD}>

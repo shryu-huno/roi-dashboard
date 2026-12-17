@@ -1,6 +1,7 @@
 "use client";
 
 import type { ProjectOption } from "@/lib/data/invoices";
+import { SelectDropdown } from "@/components/SelectDropdown";
 
 // 청구 프로젝트 선택(필수). 고객사를 고르기 전에는 막혀 있다.
 export function ProjectSelect({
@@ -12,12 +13,16 @@ export function ProjectSelect({
   className?: string;
   disabled?: boolean;
 }) {
+  const placeholder = disabled || options.length ? "프로젝트 선택" : "등록된 프로젝트 없음";
   return (
-    <select aria-label="프로젝트" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={className}>
-      <option value="" disabled>{disabled || options.length ? "프로젝트 선택" : "등록된 프로젝트 없음"}</option>
-      {options.map((p) => (
-        <option key={p.id} value={p.id}>{p.label}</option>
-      ))}
-    </select>
+    <SelectDropdown
+      ariaLabel="프로젝트"
+      defaultValue={value}
+      disabled={disabled}
+      onChange={onChange}
+      options={[{ value: "", label: placeholder, disabled: true }, ...options.map((p) => ({ value: p.id, label: p.label }))]}
+      className={className}
+      buttonClassName="h-[38px] rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[var(--color-fg)] disabled:opacity-50"
+    />
   );
 }

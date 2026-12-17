@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { ClientCombobox } from "@/components/ClientCombobox";
 import { CommitInput } from "@/components/CommitInput";
+import { SelectDropdown } from "@/components/SelectDropdown";
 import { FIELD } from "../weekly-share/filter-style";
 import { addMonths, parseYearInput, parseMonthInput, YEAR_MIN, YEAR_MAX, type Ym } from "@/lib/month-range";
 
@@ -51,17 +52,15 @@ export function PerformanceFilter({
       {clientId && (
         <label className={FIELD}>
           프로젝트
-          <select
-            value={projectId ?? ""}
+          <SelectDropdown
+            ariaLabel="프로젝트"
+            defaultValue={projectId ?? ""}
             disabled={projects.length === 0}
-            onChange={(e) => go({ projectId: e.target.value })}
-            className="mt-0.5 h-[38px] w-72 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-fg)]"
-          >
-            {projects.length === 0 && <option value="">없음</option>}
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.label}</option>
-            ))}
-          </select>
+            onChange={(v) => go({ projectId: v })}
+            options={projects.length ? projects.map((p) => ({ value: p.id, label: p.label })) : [{ value: "", label: "없음" }]}
+            className="mt-0.5 w-72"
+            buttonClassName="h-[38px] rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[var(--color-fg)] disabled:opacity-50"
+          />
         </label>
       )}
 

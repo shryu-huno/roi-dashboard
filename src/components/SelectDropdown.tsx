@@ -18,6 +18,7 @@ export function SelectDropdown({
   onChange,
   ariaLabel,
   buttonClassName,
+  disabled,
 }: {
   name?: string;
   options: Option[];
@@ -26,6 +27,7 @@ export function SelectDropdown({
   onChange?: (value: string) => void;
   ariaLabel?: string;
   buttonClassName?: string; // 주면 버튼 기본 모양 대신 쓴다(길면 말줄임)
+  disabled?: boolean;
 }) {
   const [value, setValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
@@ -77,6 +79,7 @@ export function SelectDropdown({
       {name && <input type="hidden" name={name} value={value} />}
       <button
         type="button"
+        disabled={disabled}
         onClick={toggleOpen}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") {
