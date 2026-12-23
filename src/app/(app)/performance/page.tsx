@@ -42,7 +42,7 @@ export default async function PerformancePage({
         listPerformanceTotals(ctx, clientId, { basis: "project", year, month }),
       ])
     : [[], [], []];
-  const tasks = projectId ? allTasks.filter((t) => t.projectId === projectId) : allTasks;
+  const tasks = allTasks.filter((t) => t.projectId === projectId); // 고를 프로젝트가 없으면 과업도 없다
   // count가 null인 레코드는 금액 직접입력 모드 → 금액을 초깃값으로 복원.
   const initialCounts = Object.fromEntries(perf.filter((p) => p.count != null).map((p) => [p.taskId, p.count!]));
   const initialAmounts = Object.fromEntries(perf.filter((p) => p.count == null).map((p) => [p.taskId, p.amount]));

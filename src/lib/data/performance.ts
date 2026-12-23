@@ -1,3 +1,4 @@
+import { withoutUndated } from "@/lib/clients/contract-period";
 import { Prisma } from "@prisma/client";
 import { withRLS, type RlsContext } from "@/lib/rls";
 import type { ActionState } from "@/lib/action-state";
@@ -30,19 +31,14 @@ export function listPerformance(ctx: RlsContext, clientId: string, year: number,
 export function listMonthProjects(ctx: RlsContext, clientId: string, year: number, month: number) {
   const monthStart = new Date(Date.UTC(year, month - 1, 1));
   const monthEnd = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
-  return withRLS(ctx, (tx) =>
-    tx.project.findMany({
-      where: {
-        clientId,
-        deletedAt: null,
-        AND: [
-          { OR: [{ contractStart: null }, { contractStart: { lte: monthEnd } }] },
-          { OR: [{ contractEnd: null }, { contractEnd: { gte: monthStart } }] },
-        ],
-      },
+  return withRLS(ctx, async (tx) => {
+    const all = await tx.project.findMany({
+      where: { clientId, deletedAt: null },
       select: { id: true, name: true, contractStart: true, contractEnd: true, createdAt: true },
-    }),
-  );
+    });
+    // 미정(계약기간 없음)은 기간 있는 프로젝트가 하나도 없는 고객사에서만 남는다.
+    return withoutUndated(all).filter((p) => (!p.contractStart || p.contractStart <= monthEnd) && (!p.contractEnd || p.contractEnd >= monthStart));
+  });
 }
 
 export type PerformanceTotal = { taskId: string; totalCount: number; totalAmount: number };
