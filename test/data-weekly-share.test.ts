@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { prisma } from "@/lib/db";
 import { withRLS, type RlsContext } from "@/lib/rls";
+import { listMonthProjects } from "@/lib/data/performance";
+import { projectOptions } from "@/lib/project-pick";
 import { submitWeekly, loadWeeklyBatch, loadWeeklyHistory, type WeeklyEntryInput } from "@/lib/data/weekly-share";
 import { buildHistoryRows } from "@/lib/weekly-history";
 import { mkClient } from "./factories";
@@ -402,6 +404,33 @@ describe("loadWeeklyBatch — 주간 공유 화면용 조회", () => {
     const data = await loadWeeklyBatch(ctxSuper, params(pmA));
     expect(data.clients.map((c) => c.name)).toEqual(["C1", "C3"]);
     expect(data.clients[0].share).toMatchObject({ thisWeek: "A의 일지", createdByName: "pma" });
+  });
+
+  it("계약기간이 없는(미정) 프로젝트는 기간 있는 프로젝트가 있으면 칸을 만들지 않는다", async () => {
+    await withRLS(ROOT, async (tx) => {
+      await tx.project.deleteMany({ where: { clientId: { in: [c1, c3] } } });
+      await tx.project.create({ data: { clientId: c1, name: "2026년", contractStart: new Date("2026-01-01"), contractEnd: new Date("2026-12-31") } });
+      await tx.project.create({ data: { clientId: c1, name: "미정" } });
+      await tx.project.create({ data: { clientId: c3, name: "미정" } });
+    });
+    const data = await loadWeeklyBatch(ctxA, params(pmA));
+    // C1은 칸 하나, 프로젝트가 미정뿐인 C3은 그대로 보인다.
+    expect(data.clients.map((c) => [c.name, c.projectName])).toEqual([["C1", ""], ["C3", ""]]);
+  });
+
+  it("실적 · 청구의 프로젝트 선택지에도 미정은 나오지 않는다", async () => {
+    await withRLS(ROOT, async (tx) => {
+      await tx.project.deleteMany({ where: { clientId: c1 } });
+      await tx.project.create({ data: { clientId: c1, name: "2025년", contractStart: new Date("2025-01-01"), contractEnd: new Date("2025-12-31") } });
+      await tx.project.create({ data: { clientId: c1, name: "미정" } });
+    });
+    // 2025년에는 2025년 계약만, 계약이 끝난 2026년에는 아무것도 없다.
+    expect((await listMonthProjects(ROOT, c1, 2025, 6)).map((p) => p.name)).toEqual(["2025년"]);
+    expect(await listMonthProjects(ROOT, c1, 2026, 6)).toEqual([]);
+    const day = (d: string) => new Date(d);
+    const p = (id: string, start: string | null) => ({ id, name: id, contractStart: start ? day(start) : null, contractEnd: null, createdAt: day("2026-01-01") });
+    expect(projectOptions([p("미정", null), p("2026년", "2026-01-01")], "2026-12-23").map((o) => o.label)).toEqual(["2026년"]);
+    expect(projectOptions([p("미정", null)], "2026-12-23").map((o) => o.label)).toEqual(["미정"]);
   });
 
   it("주차별로 작성된 고객사 수를 센다(주차 칩의 진행 점)", async () => {

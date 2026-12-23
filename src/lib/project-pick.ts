@@ -1,4 +1,6 @@
 // 한 고객사에 프로젝트가 여럿일 때 고르는 순서와 이름. 화면(실적 · 청구 · 주간 공유)이 같은 규칙을 쓴다.
+import { withoutUndated } from "@/lib/clients/contract-period";
+
 export type PickableProject = {
   id: string;
   name: string;
@@ -19,7 +21,7 @@ const period = (p: Period) =>
 export function projectOptions(projects: PickableProject[], today: string): ProjectOption[] {
   const start = (p: PickableProject) => (p.contractStart ? ymd(p.contractStart) : "");
   const upcoming = (p: PickableProject) => start(p) > today;
-  const sorted = [...projects]
+  const sorted = [...withoutUndated(projects)]
     .sort((a, b) =>
       upcoming(a) !== upcoming(b)
         ? Number(upcoming(a)) - Number(upcoming(b))

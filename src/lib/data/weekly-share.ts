@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { withRLS, type RlsContext } from "@/lib/rls";
 import { canWriteWeeklyShare } from "@/lib/auth/rbac";
-import { inContract, type ContractPeriod } from "@/lib/clients/contract-period";
+import { inContract, withoutUndated, type ContractPeriod } from "@/lib/clients/contract-period";
 import { projectNames } from "@/lib/project-pick";
 import { cardKey } from "@/lib/weekly-share-view";
 import type { HistoryOther, HistoryProject, HistoryShare } from "@/lib/weekly-history";
@@ -330,7 +330,7 @@ export function loadWeeklyBatch(
       where: { userId: p.pmId, client: { deletedAt: null } },
       select: { client: { select: { id: true, name: true, projects: periodSelect } } },
     });
-    const clients = assignments.map((a) => a.client).sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    const clients = assignments.map((a) => ({ ...a.client, projects: withoutUndated(a.client.projects) })).sort((a, b) => a.name.localeCompare(b.name, "ko"));
     const ids = clients.map((c) => c.id);
     const weekStart = toDate(p.weekStart);
     const prevWeekStart = toDate(p.prevWeekStart);
@@ -448,7 +448,8 @@ export function loadWeeklyHistory(ctx: RlsContext, p: { pmIds: string[]; weeks: 
     ]);
     const written = new Set(shares.map((r) => r.clientId));
     const clientsByPm: WeeklyHistoryData["clientsByPm"] = {};
-    for (const { userId, client } of assignments) {
+    for (const { userId, client: found } of assignments) {
+      const client = { ...found, projects: withoutUndated(found.projects) };
       if (written.has(client.id) || p.weeks.some((w) => inContract(client.projects, w))) (clientsByPm[userId] ??= []).push(client);
     }
     return {
@@ -462,7 +463,7 @@ export function loadWeeklyHistory(ctx: RlsContext, p: { pmIds: string[]; weeks: 
 
 /** 히스토리를 프로젝트별로 묶을 때 쓰는 고객사의 프로젝트 목록. */
 export function listHistoryProjects(ctx: RlsContext, clientId: string): Promise<HistoryProject[]> {
-  return withRLS(ctx, (tx) => tx.project.findMany({ where: { clientId, deletedAt: null }, orderBy: periodSelect.orderBy, select: periodSelect.select }));
+  return withRLS(ctx, async (tx) => withoutUndated(await tx.project.findMany({ where: { clientId, deletedAt: null }, orderBy: periodSelect.orderBy, select: periodSelect.select })));
 }
 
 /**
