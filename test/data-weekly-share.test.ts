@@ -397,6 +397,13 @@ describe("loadWeeklyBatch — 주간 공유 화면용 조회", () => {
     expect(data.clients[1].prevNextWeek).toBe("");
   });
 
+  it("최고관리자가 PM을 골라 조회하면 그 PM의 담당 고객사와 기록이 나온다", async () => {
+    await submitWeekly(ctxA, { weekStart: WEEK, entries: [entry(c1, { thisWeek: "A의 일지" })], other: null });
+    const data = await loadWeeklyBatch(ctxSuper, params(pmA));
+    expect(data.clients.map((c) => c.name)).toEqual(["C1", "C3"]);
+    expect(data.clients[0].share).toMatchObject({ thisWeek: "A의 일지", createdByName: "pma" });
+  });
+
   it("주차별로 작성된 고객사 수를 센다(주차 칩의 진행 점)", async () => {
     await submitWeekly(ctxA, { weekStart: WEEK, entries: [entry(c1), entry(c3)], other: null });
     await submitWeekly(ctxA, { weekStart: "2026-10-25", entries: [entry(c1)], other: null });

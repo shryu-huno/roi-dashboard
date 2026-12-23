@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canEditBids, canSeeStatusTab, visibleTabs } from "@/app/(app)/weekly-share/tabs";
+import { canEditBids, canSeeStatusTab, canViewOthersBatch, visibleTabs } from "@/app/(app)/weekly-share/tabs";
 
 const keys = (role: string | null) => visibleTabs(role).map((t) => t.key);
 
@@ -17,5 +17,11 @@ describe("주간 공유 탭 — 역할별 노출", () => {
     expect(canEditBids("SUPER_ADMIN")).toBe(true);
     expect(canEditBids("ADMIN")).toBe(true);
     for (const role of ["PART_LEADER", "PM", "SETTLEMENT", null]) expect(canEditBids(role)).toBe(false);
+  });
+});
+
+describe("일지작성 PM 선택", () => {
+  it("최고관리자만 다른 PM 의 일지를 고를 수 있다", () => {
+    expect(["SUPER_ADMIN", "ADMIN", "PART_LEADER", "PM", "SETTLEMENT", null].filter(canViewOthersBatch)).toEqual(["SUPER_ADMIN"]);
   });
 });
