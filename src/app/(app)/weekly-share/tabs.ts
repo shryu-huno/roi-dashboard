@@ -16,6 +16,8 @@ export const WEEKLY_TABS: readonly WeeklyTab[] = [
 const has = (roles: readonly string[], role: string | null | undefined) => !!role && roles.includes(role);
 
 export const canSeeStatusTab = (role: string | null | undefined) => has(VIEW_ROLES, role);
+// 일지작성에서 다른 PM 의 일지를 골라 보는 것은 최고관리자만.
+export const canViewOthersBatch = (role: string | null | undefined) => role === "SUPER_ADMIN";
 export const canEditBids = (role: string | null | undefined) => has(BID_EDIT_ROLES, role);
 
 export function visibleTabs(role: string | null | undefined): WeeklyTab[] {

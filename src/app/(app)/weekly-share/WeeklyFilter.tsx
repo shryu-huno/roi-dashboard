@@ -31,7 +31,7 @@ function chipLabel(label: string, month: number): string {
 // 연도·월 모두 ‹ ›와 직접 입력이 가능하고, 이동 범위는 [minYm, maxYm](데이터가 있는 달 ~ 이번 달,
 // 첫 사용 시에도 최근 3개월은 이동 가능)이며 범위를 넘는 값은 범위 안으로 맞춘다.
 export function WeeklyFilter({
-  ym, minYm, maxYm, weeks, selectedWeek, action,
+  ym, minYm, maxYm, weeks, selectedWeek, action, pm,
 }: {
   ym: Ym;
   minYm: Ym;
@@ -39,13 +39,16 @@ export function WeeklyFilter({
   weeks: WeekChip[];
   selectedWeek: string;
   action?: ReactNode; // 필터 박스 우측 끝에 놓을 버튼
+  pm?: { value: string; options: { value: string; label: string }[] }; // 최고관리자만. 빈 값 = 내 고객사
 }) {
   const router = useRouter();
 
-  function go(next: { ym?: Ym; week?: string }) {
+  function go(next: { ym?: Ym; week?: string; pm?: string }) {
     const params = new URLSearchParams({ tab: "batch" });
     params.set("ym", ymValue(next.ym ?? ym));
     if (next.week) params.set("week", next.week);
+    const who = next.pm ?? pm?.value;
+    if (who) params.set("pm", who);
     router.push(`/weekly-share?${params.toString()}`);
   }
 
@@ -69,6 +72,20 @@ export function WeeklyFilter({
             onChange={(v) => go({ week: v })}
           />
         </div>
+
+        {pm && (
+          <div className={FIELD}>
+            PM
+            <SelectDropdown
+              ariaLabel="PM"
+              className="mt-1.5 w-40"
+              buttonClassName={DROPDOWN_BUTTON}
+              defaultValue={pm.value}
+              options={pm.options}
+              onChange={(v) => go({ week: selectedWeek, pm: v })}
+            />
+          </div>
+        )}
 
         {action && <div className="ml-auto">{action}</div>}
       </div>

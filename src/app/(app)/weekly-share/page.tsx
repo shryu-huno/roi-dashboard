@@ -5,14 +5,15 @@ import { canViewWeeklyMembers, canWriteWeeklyShare } from "@/lib/auth/rbac";
 import { prevWeek, weekLabel, weekRange, weeksOverlappingMonth } from "@/lib/week";
 import { loadWeeklyBatch } from "@/lib/data/weekly-share";
 import { loadFixedNotes } from "@/lib/data/fixed-note";
-import { visibleTabs } from "./tabs";
+import { canViewOthersBatch, visibleTabs } from "./tabs";
 import { WeeklyTabs } from "./WeeklyTabs";
-import type { WeekChip } from "./WeeklyFilter";
+import { WeeklyFilter, type WeekChip } from "./WeeklyFilter";
+import { WeeklyMemberView } from "./WeeklyMemberView";
 import { WeeklyBatch } from "./WeeklyBatch";
 import { HistoryView, type HistoryParams } from "./HistoryView";
 import { loadAdminLists, weeklyRange } from "./range";
 
-type SearchParams = HistoryParams & { tab?: string; week?: string };
+type SearchParams = HistoryParams & { tab?: string; week?: string }; // 일지작성의 pm 은 최고관리자만
 
 export default async function WeeklySharePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
@@ -58,8 +59,11 @@ export default async function WeeklySharePage({ searchParams }: { searchParams: 
         ? curWeek
         : selectable[selectable.length - 1] ?? weekKeys[0];
 
-  // ---- 일지작성은 항상 본인 것: 담당 고객사 카드(없으면 비어 있음)와 기타 업무. 다른 사람의 기록은 히스토리 탭에서 본다 ----
-  const data = await loadWeeklyBatch(ctx, { pmId: user.id, weekStart: week, prevWeekStart: prevWeek(week), weeks: weekKeys });
+  // ---- 일지작성의 기본은 본인 것: 담당 고객사 카드(없으면 비어 있음)와 기타 업무.
+  // 최고관리자만 PM 을 골라 그 사람의 일지를 읽기 전용으로 본다. ----
+  const others = canViewOthersBatch(user.role) ? (adminLists?.pms ?? []).filter((p) => p.id !== user.id) : [];
+  const viewing = others.find((p) => p.id === sp.pm);
+  const data = await loadWeeklyBatch(ctx, { pmId: viewing?.id ?? user.id, weekStart: week, prevWeekStart: prevWeek(week), weeks: weekKeys });
   const fixed = await loadFixedNotes(ctx, data.clients.map((c) => c.id));
 
   const chips: WeekChip[] = weekKeys.map((key) => {
@@ -74,11 +78,26 @@ export default async function WeeklySharePage({ searchParams }: { searchParams: 
     };
   });
 
+  const pm = canViewOthersBatch(user.role)
+    ? { value: viewing?.id ?? "", options: [{ value: "", label: "내 고객사" }, ...others.map((p) => ({ value: p.id, label: p.name }))] }
+    : undefined;
+  const filter = { ym, minYm, maxYm, weeks: chips, selectedWeek: week, pm };
+
+  if (viewing) {
+    return (
+      <div>
+        {header}
+        <WeeklyFilter key={`${viewing.id}|${week}`} {...filter} />
+        <WeeklyMemberView name={viewing.name} clients={data.clients} other={data.other} fixedNotes={fixed.notes} />
+      </div>
+    );
+  }
+
   return (
     <div>
       {header}
       <WeeklyBatch
-        filter={{ ym, minYm, maxYm, weeks: chips, selectedWeek: week }}
+        filter={filter}
         key={`${user.id}|${week}|${ym.year}-${ym.month}`}
         weekStart={week}
         clients={data.clients}
