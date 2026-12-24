@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { searchClients } from "@/lib/clients/search";
 import { FloatingList } from "./FloatingList";
 
 type ClientOption = { id: string; name: string };
@@ -45,8 +46,17 @@ export function PaymentRequestClientCombobox({
     }
   }
 
-  const q = query.trim().toLowerCase();
-  const filtered = q ? clients.filter((c) => c.name.toLowerCase().includes(q)) : clients;
+  // 청구 입력(dropdownStyle)은 실적 입력처럼: 고른 뒤에 다시 열어도 전체 목록. 지급 요청 칸은 그대로 둔다.
+  const filtered = searchClients(clients, query, dropdownStyle ? selected?.name : undefined);
+  const showSelected = useCallback((el: HTMLLIElement | null) => el?.scrollIntoView({ block: "nearest" }), []);
+
+  function openList(input: HTMLInputElement) {
+    if (dropdownStyle) {
+      input.select();
+      setHighlight(Math.max(0, filtered.findIndex((c) => c.id === selectedId)));
+    }
+    setOpen(true);
+  }
 
   useEffect(() => {
     function onDown(e: MouseEvent) {
@@ -59,7 +69,8 @@ export function PaymentRequestClientCombobox({
   function select(c: ClientOption) {
     setQuery(c.name);
     setOpen(false);
-    onSelect(c);
+    // 지금 고객사를 다시 고르면 그대로 둔다(다시 알리면 골라 둔 프로젝트가 처음으로 돌아간다).
+    if (!dropdownStyle || c.id !== selectedId) onSelect(c);
   }
 
   return (
@@ -74,7 +85,8 @@ export function PaymentRequestClientCombobox({
           setOpen(true);
           setHighlight(0);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={(e) => openList(e.currentTarget)}
+        onClick={(e) => { if (!open) openList(e.currentTarget); }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") {
             e.preventDefault();
@@ -106,7 +118,7 @@ export function PaymentRequestClientCombobox({
       <FloatingList anchorRef={boxRef} open={open && filtered.length > 0}>
         <ul className={`mt-1 ${dropdownStyle ? "max-h-60" : "max-h-96"} w-full overflow-auto rounded border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg`}>
           {filtered.map((c, i) => (
-            <li key={c.id}>
+            <li key={c.id} ref={dropdownStyle && c.id === selectedId ? showSelected : undefined}>
               <button
                 type="button"
                 onMouseDown={(e) => {

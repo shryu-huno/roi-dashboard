@@ -2,7 +2,7 @@
 // DB를 읽는 일은 data/weekly-share.ts(loadWeeklyHistory)가, 화면은 이 결과를 그대로 그린다.
 import type { OtherWorkView, WeeklyShareView } from "@/lib/data/weekly-share";
 import type { Ym } from "@/lib/month-range";
-import { inContract, type ContractPeriod } from "@/lib/clients/contract-period";
+import { inContract, WEEKLY_GRACE_WEEKS, type ContractPeriod } from "@/lib/clients/contract-period";
 import { projectNames } from "@/lib/project-pick";
 import { addWeeks, weekLabel, weekMonth, weekStartOf, weeksOverlappingMonth, type WeekKey } from "@/lib/week";
 
@@ -100,6 +100,7 @@ function groupOf(groups: ReturnType<typeof groupsOf>, s: HistoryShare) {
   return (
     groups.find((g) => g.id === s.projectId) ??
     [...groups].reverse().find((g) => inContract([g.period], s.weekStart)) ??
+    [...groups].reverse().find((g) => inContract([g.period], s.weekStart, WEEKLY_GRACE_WEEKS)) ??
     groups[0]
   );
 }

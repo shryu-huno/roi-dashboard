@@ -294,6 +294,17 @@ describe("프로젝트가 2개 이상인 고객사", () => {
     const rows = build([share("2026-10-25", "", "예전"), share("2026-11-01", "p1", "A"), share("2026-11-01", "p2", "B")], "c");
     expect(brief(rows)).toEqual([["교육", "2026-11-01", "B"], ["EAP", "2026-11-01", "A"], ["EAP", "2026-10-25", "예전"]]);
   });
+  it("종료 뒤 2주 안에 쓴 기록은 다음 계약이 아니라 끝난 프로젝트로 넣는다", () => {
+    const rows = buildHistoryRows({
+      pms: [{ id: "u", name: "김", partName: null }],
+      clientsByPm: { u: [{ id: "c", name: "가", projects: [
+        { id: "old", name: "EAP", contractStart: d("2026-01-01"), contractEnd: d("2026-10-20") },
+        { id: "new", name: "교육", contractStart: d("2027-01-01"), contractEnd: d("2027-12-31") },
+      ] }] },
+      shares: [share("2026-11-01", "", "마무리")], others: [], weeks: ["2026-11-01"], clientFilter: "c", query: "",
+    });
+    expect(brief(rows)).toEqual([["EAP", "2026-11-01", "마무리"]]);
+  });
   it("겹치는 주에 한쪽만 쓰면 다른 쪽은 미작성", () => {
     const rows = build([share("2026-11-01", "p2", "B")], "c");
     expect(brief(rows)).toEqual([["교육", "2026-11-01", "B"], ["EAP", "2026-11-01", null], ["EAP", "2026-10-25", null]]);
