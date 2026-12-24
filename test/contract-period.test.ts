@@ -36,3 +36,17 @@ describe("inContract — 그 주(일~토)에 계약 중인가", () => {
     expect(inContract([], WEEK)).toBe(true);
   });
 });
+
+describe("inContract — 종료 뒤 유예 2주(일지작성)", () => {
+  // 2026-05-10(일) ~ 05-16(토)
+  const WEEK = "2026-05-10";
+
+  it("끝난 주의 다음 2주까지 보여 주고 3주째부터 뺀다", () => {
+    expect(inContract([p("2026-01-01", "2026-04-26")], WEEK, 2)).toBe(true); // 4/26 주에 종료 → 2주 뒤
+    expect(inContract([p("2026-01-01", "2026-04-25")], WEEK, 2)).toBe(false); // 4/19 주에 종료 → 3주 뒤
+  });
+
+  it("시작 전에는 유예가 없다", () => {
+    expect(inContract([p("2026-05-17", "2026-12-31")], WEEK, 2)).toBe(false);
+  });
+});

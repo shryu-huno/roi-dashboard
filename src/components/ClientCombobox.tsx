@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { searchClients } from "@/lib/clients/search";
 
 type Client = { id: string; name: string };
 
@@ -40,8 +41,14 @@ export function ClientCombobox({
     setOpen(false);
   }
 
-  const q = query.trim().toLowerCase();
-  const filtered = q ? clients.filter((c) => c.name.toLowerCase().includes(q)) : clients;
+  const filtered = searchClients(clients, query, clients.find((c) => c.id === clientId)?.name);
+
+  // 열 때: 지금 고객사에 표시를 두고(그 자리로 스크롤), 글자를 전부 선택해 바로 새로 검색할 수 있게 한다.
+  function openList(input: HTMLInputElement) {
+    input.select();
+    setHighlight(Math.max(0, filtered.findIndex((c) => c.id === clientId)));
+    setOpen(true);
+  }
 
   // 바깥 클릭 시 목록 닫기.
   useEffect(() => {
@@ -63,7 +70,8 @@ export function ClientCombobox({
     setClientId(c.id);
     setQuery(c.name);
     setOpen(false);
-    onSelect?.(c.id);
+    // 지금 보고 있는 고객사를 다시 고르면 이동하지 않는다(이동하면 프로젝트 선택이 처음으로 돌아간다).
+    if (c.id !== defaultClientId) onSelect?.(c.id);
   }
 
   return (
@@ -78,7 +86,8 @@ export function ClientCombobox({
           setOpen(true);
           setHighlight(0);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={(e) => openList(e.currentTarget)}
+        onClick={(e) => { if (!open) openList(e.currentTarget); }} // 고른 직후에는 커서가 남아 있어 focus 가 다시 일어나지 않는다
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") {
             e.preventDefault();

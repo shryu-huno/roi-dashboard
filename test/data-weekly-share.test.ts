@@ -406,6 +406,13 @@ describe("loadWeeklyBatch — 주간 공유 화면용 조회", () => {
     expect(data.clients[0].share).toMatchObject({ thisWeek: "A의 일지", createdByName: "pma" });
   });
 
+  it("계약이 끝나도 다음 2주까지는 일지작성에 남는다", async () => {
+    await withRLS(ROOT, (tx) => tx.project.updateMany({ where: { clientId: c1 }, data: { contractStart: new Date("2026-01-01"), contractEnd: new Date("2026-10-20") } })); // 10/18 주에 종료
+    const names = async (weekStart: string) => (await loadWeeklyBatch(ctxA, params(pmA, { weekStart }))).clients.map((c) => c.name);
+    expect(await names(WEEK)).toContain("C1"); // 11/1 = 2주 뒤
+    expect(await names("2026-11-08")).not.toContain("C1");
+  });
+
   it("계약기간이 없는(미정) 프로젝트는 기간 있는 프로젝트가 있으면 칸을 만들지 않는다", async () => {
     await withRLS(ROOT, async (tx) => {
       await tx.project.deleteMany({ where: { clientId: { in: [c1, c3] } } });

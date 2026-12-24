@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { withRLS, type RlsContext } from "@/lib/rls";
 import { canWriteWeeklyShare } from "@/lib/auth/rbac";
-import { inContract, withoutUndated, type ContractPeriod } from "@/lib/clients/contract-period";
+import { inContract, withoutUndated, WEEKLY_GRACE_WEEKS, type ContractPeriod } from "@/lib/clients/contract-period";
 import { projectNames } from "@/lib/project-pick";
 import { cardKey } from "@/lib/weekly-share-view";
 import type { HistoryOther, HistoryProject, HistoryShare } from "@/lib/weekly-history";
@@ -318,7 +318,7 @@ export type WeeklyBatchData = {
 
 /**
  * 한 PM의 담당 고객사와 그 주의 기록을 한 번에 읽는다. 조회 범위는 RLS가 정한다.
- * 그 주에 계약 중인 고객사만 보여 주되, 이미 기록이 있으면 계약기간 밖이어도 보여 준다.
+ * 그 주에 계약 중이거나 끝난 지 2주 안인 고객사만 보여 주되, 이미 기록이 있으면 계약기간 밖이어도 보여 준다.
  * 편집 대상(share)은 이 PM이 쓴 기록뿐이고, 같은 고객사를 함께 맡은 다른 담당자의 기록은 coShares로 읽기 전용 제공한다.
  */
 export function loadWeeklyBatch(
@@ -350,7 +350,7 @@ export function loadWeeklyBatch(
     ]);
     const written = new Set(grouped.map((r) => `${r.clientId}|${ymdOf(r.weekStart)}`));
     const shownIn = (c: { id: string; projects: ContractPeriod[] }, week: string) =>
-      inContract(c.projects, week) || written.has(`${c.id}|${week}`);
+      inContract(c.projects, week, WEEKLY_GRACE_WEEKS) || written.has(`${c.id}|${week}`);
     // 한 고객사의 칸: 그 주에 겹치는 프로젝트가 2개 이상이면 프로젝트마다, 아니면 하나.
     const cardsOf = (c: (typeof clients)[number]): WeeklyBatchClient[] => {
       const ofClient = shares.filter((r) => r.clientId === c.id);
